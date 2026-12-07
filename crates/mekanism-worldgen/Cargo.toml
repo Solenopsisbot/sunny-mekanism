@@ -1,0 +1,21 @@
+[package]
+name = "mekanism-worldgen"
+version = "10.8.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Mekanism world generation and resources ported to Sunrise's native mod API"
+
+[lib]
+name = "mekanism_worldgen"
+path = "src/lib.rs"
+
+[dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api" }
+mekanism-api = { path = "../mekanism-api" }
+mekanism-config = { path = "../mekanism-config" }
+log = "0.4"
+serde_json = "1"
+
+[dev-dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api", features = ["testing"] }

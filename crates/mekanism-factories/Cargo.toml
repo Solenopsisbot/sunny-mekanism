@@ -1,0 +1,33 @@
+[package]
+name = "mekanism-factories"
+version = "10.8.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Mekanism's factories (tile/factory: the nine machine kinds at four tiers) ported to Sunrise's native mod API, over package E1's shared machine base"
+
+[lib]
+name = "mekanism_factories"
+path = "src/lib.rs"
+
+[dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api" }
+log = "0.4"
+
+mekanism-api = { path = "../mekanism-api" }
+mekanism-blocks = { path = "../mekanism-blocks" }
+mekanism-config = { path = "../mekanism-config" }
+mekanism-gui = { path = "../mekanism-gui" }
+mekanism-inventory = { path = "../mekanism-inventory" }
+mekanism-machine-screens = { path = "../mekanism-machine-screens" }
+mekanism-machines = { path = "../mekanism-machines" }
+mekanism-menus = { path = "../mekanism-menus" }
+mekanism-recipe-lookup = { path = "../mekanism-recipe-lookup" }
+mekanism-recipes = { path = "../mekanism-recipes" }
+mekanism-tile = { path = "../mekanism-tile" }
+mekanism-util = { path = "../mekanism-util" }
+
+[dev-dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api", features = ["testing"] }
+mekanism-recipe-lookup = { path = "../mekanism-recipe-lookup" }
+serde_json = "1"

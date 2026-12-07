@@ -1,0 +1,27 @@
+[package]
+name = "mekanism-generators-client"
+version = "10.8.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Mekanism Generators' client half (package F1c of the port): the non-fission, non-fusion screens, renderers, models and aliases"
+
+[lib]
+name = "mekanism_generators_client"
+path = "src/lib.rs"
+
+[dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api" }
+mekanism-api = { path = "../mekanism-api" }
+mekanism-generators = { path = "../mekanism-generators" }
+mekanism-gui = { path = "../mekanism-gui" }
+mekanism-machine-screens = { path = "../mekanism-machine-screens" }
+mekanism-render = { path = "../mekanism-render" }
+mekanism-screens = { path = "../mekanism-screens" }
+mekanism-tile = { path = "../mekanism-tile" }
+mekanism-util = { path = "../mekanism-util" }
+log = "0.4"
+
+[dev-dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api", features = ["testing"] }
+mekanism-capabilities = { path = "../mekanism-capabilities" }

@@ -1,0 +1,11 @@
+{
+  "type": "sunrise:add_spawns_from",
+  "biomes": {
+    "type": "neoforge:not",
+    "value": "#mekanismadditions:blacklist/baby_parched"
+  },
+  "parent": "minecraft:parched",
+  "child": "mekanismadditions:baby_parched",
+  "size_percentage": 0.5,
+  "weight_percentage": 0.05
+}

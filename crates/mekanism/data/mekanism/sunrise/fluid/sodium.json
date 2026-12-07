@@ -1,0 +1,9 @@
+{
+  "sprite": "mekanism:mek_liquid/liquid",
+  "tint": 4293525236,
+  "world": {},
+  "temperature": 371,
+  "density": 927,
+  "viscosity": 680,
+  "light_level": 0
+}

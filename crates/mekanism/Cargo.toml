@@ -1,0 +1,96 @@
+[package]
+name = "mekanism"
+version = "10.8.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Mekanism, ported to Sunrise"
+
+[lib]
+name = "mekanism"
+path = "src/lib.rs"
+
+# The mod API comes through the repository's `sunrise` symlink to a checkout of sunrise-org/sunrise.
+[dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api" }
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Committed Mekanism foundation crates (packages A1, A2, A4, A5).
+mekanism-api = { path = "../mekanism-api" }
+mekanism-capabilities = { path = "../mekanism-capabilities" }
+mekanism-client = { path = "../mekanism-client" }
+mekanism-components = { path = "../mekanism-components" }
+mekanism-config = { path = "../mekanism-config" }
+mekanism-containers = { path = "../mekanism-containers" }
+mekanism-feature-screens = { path = "../mekanism-feature-screens" }
+mekanism-gear = { path = "../mekanism-gear" }
+mekanism-helpers = { path = "../mekanism-helpers" }
+mekanism-network = { path = "../mekanism-network" }
+mekanism-radiation = { path = "../mekanism-radiation" }
+mekanism-recipe-lookup = { path = "../mekanism-recipe-lookup" }
+mekanism-recipe-viewer = { path = "../mekanism-recipe-viewer" }
+mekanism-recipes = { path = "../mekanism-recipes" }
+mekanism-robit = { path = "../mekanism-robit" }
+mekanism-security = { path = "../mekanism-security" }
+mekanism-tile = { path = "../mekanism-tile" }
+# The menu's live server side (`src/actions.rs`, package W38): the per-opening state
+# `player_container_open` fills and `windows`/`transfer_recipe` read.
+mekanism-menus = { path = "../mekanism-menus" }
+mekanism-worldgen = { path = "../mekanism-worldgen" }
+
+# The server lifecycle and command wiring (`src/server.rs`): E22's `/mek` tree and E16's QIO
+# identifier map.
+mekanism-commands = { path = "../mekanism-commands" }
+mekanism-qio = { path = "../mekanism-qio" }
+# The crates W3's own state and payloads hold: the SI energy display, the slots, the transmitters'
+# side modes, the transporter's in-flight stack, and the client's models and sound bookkeeping.
+mekanism-util = { path = "../mekanism-util" }
+mekanism-inventory = { path = "../mekanism-inventory" }
+mekanism-transmitters = { path = "../mekanism-transmitters" }
+mekanism-transporter = { path = "../mekanism-transporter" }
+mekanism-render = { path = "../mekanism-render" }
+
+# The content tables (package W4, `src/content.rs`): the block-type table and the machine parts'
+# declarations (C1), E1's seven machines, E6's transmitters with their blocks and tiles, and the
+# screen catalogues the client registers.
+mekanism-blocks = { path = "../mekanism-blocks" }
+mekanism-machines = { path = "../mekanism-machines" }
+mekanism-transmitter-blocks = { path = "../mekanism-transmitter-blocks" }
+mekanism-registration = { path = "../mekanism-registration" }
+mekanism-screens = { path = "../mekanism-screens" }
+mekanism-machine-screens = { path = "../mekanism-machine-screens" }
+# E17's standalone tiles (package W19, `src/standalone.rs`): their blocks, block entity types and
+# the part that runs each tile.
+mekanism-standalone = { path = "../mekanism-standalone" }
+# The content families' machines (`src/content/e<n>.rs`): E2's chemical machines, E4's factories, E3b's miner, E3c's transfer machines, E3d's utility machines.
+mekanism-chemical-machines = { path = "../mekanism-chemical-machines" }
+mekanism-factories = { path = "../mekanism-factories" }
+mekanism-miner = { path = "../mekanism-miner" }
+mekanism-transfer-machines = { path = "../mekanism-transfer-machines" }
+mekanism-utility-machines = { path = "../mekanism-utility-machines" }
+
+# E9's multiblocks (`src/multiblocks.rs`): the five kinds and the registry they are declared into.
+mekanism-multiblock = { path = "../mekanism-multiblock" }
+mekanism-multiblocks = { path = "../mekanism-multiblocks" }
+
+# The item and fluid tables (package W21, `src/items.rs` and `src/fluids.rs`): E13's item
+# declarations, E14's gear, and the resource table the items are made of.
+mekanism-items = { path = "../mekanism-items" }
+mekanism-tools-gear = { path = "../mekanism-tools-gear" }
+
+# E18's teleporters (`src/actions.rs`, package W27): the portable teleporter's server handler, the
+# one `ServerActions` method that has an owner.
+mekanism-teleport = { path = "../mekanism-teleport" }
+# The filter manager `ServerActions::filters` answers with (E21); the action has no owner yet
+# (`docs/gaps/port-w27.md`), but the sink's own type names it.
+mekanism-content = { path = "../mekanism-content" }
+
+[dev-dependencies]
+mekanism-test-host = { path = "../mekanism-test-host" }
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api", features = ["testing"] }
+mekanism-capabilities = { path = "../mekanism-capabilities" }
+mekanism-generators-mod = { path = "../mekanism-generators-mod" }
+mekanism-tools-mod = { path = "../mekanism-tools-mod" }
+mekanism-additions-mod = { path = "../mekanism-additions-mod" }

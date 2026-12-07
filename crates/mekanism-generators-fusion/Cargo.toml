@@ -1,0 +1,30 @@
+[package]
+name = "mekanism-generators-fusion"
+version = "10.8.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Mekanism Generators' fusion reactor (multiblock data, validator, cache, tiles, screens and renderer) ported to Sunrise's native mod API"
+
+[lib]
+name = "mekanism_generators_fusion"
+path = "src/lib.rs"
+
+[dependencies]
+log = "0.4"
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api" }
+mekanism-api = { path = "../mekanism-api" }
+mekanism-capabilities = { path = "../mekanism-capabilities" }
+mekanism-config = { path = "../mekanism-config" }
+mekanism-generators = { path = "../mekanism-generators" }
+mekanism-containers = { path = "../mekanism-containers" }
+mekanism-gui = { path = "../mekanism-gui" }
+mekanism-helpers = { path = "../mekanism-helpers" }
+mekanism-inventory = { path = "../mekanism-inventory" }
+mekanism-multiblock = { path = "../mekanism-multiblock" }
+mekanism-multiblocks = { path = "../mekanism-multiblocks" }
+mekanism-screens = { path = "../mekanism-screens" }
+mekanism-util = { path = "../mekanism-util" }
+
+[dev-dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api", features = ["testing"] }

@@ -1,0 +1,11 @@
+{
+  "type": "sunrise:add_spawns_from",
+  "biomes": {
+    "type": "neoforge:not",
+    "value": "#mekanismadditions:blacklist/baby_bogged"
+  },
+  "parent": "minecraft:bogged",
+  "child": "mekanismadditions:baby_bogged",
+  "size_percentage": 0.5,
+  "weight_percentage": 0.05
+}

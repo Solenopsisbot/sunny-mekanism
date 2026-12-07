@@ -1,0 +1,26 @@
+[package]
+name = "mekanism-transporter"
+version = "10.8.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Mekanism's logistical transporter logic (content/transporter, lib/recipetransfer) ported to Sunrise's native mod API"
+
+[lib]
+name = "mekanism_transporter"
+path = "src/lib.rs"
+
+[dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api" }
+mekanism-api = { path = "../mekanism-api" }
+mekanism-util = { path = "../mekanism-util" }
+mekanism-helpers = { path = "../mekanism-helpers" }
+mekanism-inventory = { path = "../mekanism-inventory" }
+mekanism-recipes = { path = "../mekanism-recipes" }
+mekanism-transmitters = { path = "../mekanism-transmitters" }
+mekanism-network = { path = "../mekanism-network" }
+mekanism-content = { path = "../mekanism-content" }
+log = "0.4"
+
+[dev-dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api", features = ["testing"] }

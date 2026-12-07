@@ -1,0 +1,11 @@
+{
+  "type": "sunrise:add_spawns_from",
+  "biomes": {
+    "type": "neoforge:not",
+    "value": "#mekanismadditions:blacklist/baby_enderman"
+  },
+  "parent": "minecraft:enderman",
+  "child": "mekanismadditions:baby_enderman",
+  "size_percentage": 0.5,
+  "weight_percentage": 0.05
+}

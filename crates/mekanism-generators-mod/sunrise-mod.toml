@@ -1,0 +1,26 @@
+id = "mekanismgenerators"
+name = "Mekanism: Generators"
+version = "10.8.0"
+description = "Mekanism Generators, ported to Sunrise: the generators, the industrial turbine and the fission and fusion reactors."
+authors = ["Aidan C. Brady", "The Sunrise port contributors"]
+license = "MIT"
+license_url = "https://github.com/mekanism/Mekanism/blob/26.3/LICENSE"
+credits = "Ported from Mekanism (https://github.com/mekanism/Mekanism), MIT, Copyright (c) 2017-2025 Aidan C. Brady."
+homepage = "https://github.com/Solenopsisbot/sunny-mekanism"
+issues = "https://github.com/Solenopsisbot/sunny-mekanism/issues"
+api = "0.2"
+side = "both"
+capabilities = ["registries"]
+
+# The generators module reads the core mod's registries and player state, and contributes its own
+# components and modules to them: one hook per moment, declared through the mod API's own
+# `[dependencies]` row (docs/modding/src/concepts/dependencies.md), not a Cargo dependency
+# written here.
+[dependencies]
+mekanism = "^10.8"
+
+# The Sunrise build this native mod targets. `cargo sunrise-mod update` moves this pin once the
+# required upstream `mod-api/*` pull requests land on Sunrise `main`.
+[native]
+game = "26.3"
+sunrise = "092a117c9a8f64f5aa4b960e796ff1163a788a71"

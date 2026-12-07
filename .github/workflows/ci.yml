@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  public-tree-and-style:
+    name: Public tree, DCO, and Rust format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check public tree hygiene
+        run: python3 tools/check_public_tree.py
+
+      - name: Check DCO Signed-off-by on pull request commits
+        if: github.event_name == 'pull_request'
+        run: |
+          BASE="${{ github.event.pull_request.base.sha }}"
+          HEAD="${{ github.event.pull_request.head.sha }}"
+          missing=0
+          for sha in $(git rev-list "${BASE}..${HEAD}"); do
+            if ! git log -1 --format=%B "$sha" | grep -qE '^Signed-off-by: .+ <.+@.+>$'; then
+              echo "::error::Commit $sha is missing a DCO Signed-off-by trailer (use git commit -s)"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Check Rust formatting (edition 2024)
+        run: |
+          find crates tools/devrun -name '*.rs' -print0 \
+            | xargs -0 rustfmt --edition 2024 --check
+
+  python-tests:
+    name: Tooling and offline PA Python tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Tools unit tests
+        run: python3 -B -m unittest discover -s tools -p 'test_*.py' -v
+
+      - name: PA harness unit tests
+        run: |
+          python3 -B -m unittest discover -s crates/mekanism/tests/pa -p 'test_*.py' -v
+          for case_dir in crates/mekanism/tests/pa/cases/*/; do
+            if ls "${case_dir}"test_*.py >/dev/null 2>&1; then
+              python3 -B -m unittest discover -s "${case_dir}" -p 'test_*.py' -v
+            fi
+          done

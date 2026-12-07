@@ -1,0 +1,50 @@
+[package]
+name = "mekanism-generators-mod"
+version = "10.8.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Mekanism: Generators, the native mod (package W5 of the port's wiring)"
+
+[lib]
+name = "mekanism_generators_mod"
+path = "src/lib.rs"
+
+# The mod API comes through the repository's `sunrise` symlink to a checkout of sunrise-org/sunrise.
+[dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api" }
+log = "0.4"
+
+# The core mod, as a mod-to-mod dependency (`[dependencies] mekanism` in `sunrise-mod.toml`): the
+# API's one dependency model, which for a native mod is a Cargo path to the dependency's root
+# package under the alias its mod id names (`tools/package_smod.py` strips this path dep when
+# packing the `.smod` so Sunrise's native builder injects it from `[dependencies]`).
+mekanism = { path = "../mekanism" }
+
+# The module itself: F1a's core, the turbine (F1b), the fission (F2a) and fusion (F2b) reactors
+# and the client half (F1c).
+mekanism-api = { path = "../mekanism-api" }
+mekanism-blocks = { path = "../mekanism-blocks" }
+mekanism-components = { path = "../mekanism-components" }
+mekanism-config = { path = "../mekanism-config" }
+mekanism-helpers = { path = "../mekanism-helpers" }
+mekanism-generators = { path = "../mekanism-generators" }
+mekanism-generators-client = { path = "../mekanism-generators-client" }
+mekanism-generators-fission = { path = "../mekanism-generators-fission" }
+mekanism-generators-fusion = { path = "../mekanism-generators-fusion" }
+mekanism-generators-turbine = { path = "../mekanism-generators-turbine" }
+mekanism-menus = { path = "../mekanism-menus" }
+mekanism-multiblock = { path = "../mekanism-multiblock" }
+mekanism-network = { path = "../mekanism-network" }
+mekanism-registration = { path = "../mekanism-registration" }
+mekanism-screens = { path = "../mekanism-screens" }
+mekanism-tile = { path = "../mekanism-tile" }
+mekanism-transfer-machines = { path = "../mekanism-transfer-machines" }
+
+mekanism-containers = { path = "../mekanism-containers" }
+
+[dev-dependencies]
+mekanism-gear = { path = "../mekanism-gear" }
+serde_json = "1"
+mekanism-test-host = { path = "../mekanism-test-host" }
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api", features = ["testing"] }

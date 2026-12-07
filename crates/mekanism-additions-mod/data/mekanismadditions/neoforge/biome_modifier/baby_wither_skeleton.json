@@ -1,0 +1,11 @@
+{
+  "type": "sunrise:add_spawns_from",
+  "biomes": {
+    "type": "neoforge:not",
+    "value": "#mekanismadditions:blacklist/baby_wither_skeleton"
+  },
+  "parent": "minecraft:wither_skeleton",
+  "child": "mekanismadditions:baby_wither_skeleton",
+  "size_percentage": 0.5,
+  "weight_percentage": 0.05
+}

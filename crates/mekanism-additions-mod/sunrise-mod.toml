@@ -1,0 +1,25 @@
+id = "mekanismadditions"
+name = "Mekanism: Additions"
+version = "10.8.0"
+description = "Additions module for Mekanism: plastic blocks, glow panels, balloons, the walkie-talkie, obsidian TNT and the baby mobs."
+authors = ["Aidan C. Brady", "The Sunrise port contributors"]
+license = "MIT"
+license_url = "https://github.com/mekanism/Mekanism/blob/26.3/LICENSE"
+credits = "Ported from Mekanism (https://github.com/mekanism/Mekanism), MIT, Copyright (c) 2017-2025 Aidan C. Brady."
+homepage = "https://github.com/Solenopsisbot/sunny-mekanism"
+issues = "https://github.com/Solenopsisbot/sunny-mekanism/issues"
+api = "0.2"
+side = "both"
+capabilities = ["registries"]
+
+# `neoforge.mods.toml`'s `[[dependencies.mekanismadditions]]`: `mekanism` is required, its version is
+# exactly this one (`[${file.jarVersion}]`), the ordering is AFTER and the side both. The port's
+# `add_module` registers this module with the core mod, as `MekanismAdditions`' constructor does.
+[dependencies]
+mekanism = "=10.8.0"
+
+# The Sunrise build this native mod targets. `cargo sunrise-mod update` moves this pin once the
+# required upstream `mod-api/*` pull requests land on Sunrise `main`.
+[native]
+game = "26.3"
+sunrise = "092a117c9a8f64f5aa4b960e796ff1163a788a71"

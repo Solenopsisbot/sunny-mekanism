@@ -1,0 +1,28 @@
+[package]
+name = "mekanism-tools-mod"
+version = "10.8.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Mekanism: Tools as a Sunrise native mod"
+
+[lib]
+name = "mekanism_tools_mod"
+path = "src/lib.rs"
+
+# The mod API comes through the repository's `sunrise` symlink to a checkout of sunrise-org/sunrise.
+[dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api" }
+log = "0.4"
+
+# Package F3's content: the items, the configs, the hp component and its tooltip, the creative order.
+mekanism-tools = { path = "../mekanism-tools" }
+mekanism-helpers = { path = "../mekanism-helpers" }
+
+# The core mod, for `Mekanism.addModule` (`mekanism::add_module`). The mod API's build adds this
+# dependency itself, aliased by the mod id declared in `sunrise-mod.toml`; the port's own workspace
+# build (plain cargo, no SDK) needs the path written out.
+mekanism = { path = "../mekanism" }
+
+[dev-dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api", features = ["testing"] }

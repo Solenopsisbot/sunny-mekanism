@@ -1,0 +1,12 @@
+summary = "Mekanism 10.8.0 (Core, Generators, Tools, Additions) ported to Sunrise 26.3 as a four-module native Rust mod."
+description = """
+Sunny Mekanism brings Mekanism 10.8.0 for Minecraft 26.3 to Sunrise as four native Rust mods:
+
+- **Mekanism (`mekanism`)**: ore processing, factories, chemicals, pressurized tubes, universal cables, mechanical pipes, logistical transporters, QIO storage, Digital Miner, Formulaic Assemblicator, Robit, MekaSuit, Meka-Tool, teleporters, lasers, Dynamic Tank, Induction Matrix, Thermoelectric Boiler, Thermal Evaporation Plant, and SPS.
+- **Mekanism: Generators (`mekanismgenerators`)**: Bio, Heat, Solar, Advanced Solar, Wind, and Gas-Burning Generators, plus the Industrial Turbine, Fission Reactor, and Fusion Reactor multiblocks.
+- **Mekanism: Tools (`mekanismtools`)**: paxels, shields, and tool/armour sets across Bronze, Lapis Lazuli, Osmium, Refined Glowstone, Refined Obsidian, and Steel.
+- **Mekanism: Additions (`mekanismadditions`)**: balloons, plastic & glow blocks, obsidian TNT, walkie-talkie, and baby mobs.
+
+Ported cleanly from Mekanism (MIT, Copyright (c) 2017-2025 Aidan C. Brady).
+"""
+categories = ["technology", "equipment", "storage"]

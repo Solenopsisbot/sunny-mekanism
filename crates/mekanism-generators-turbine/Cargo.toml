@@ -1,0 +1,29 @@
+[package]
+name = "mekanism-generators-turbine"
+version = "10.8.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Mekanism Generators' industrial turbine (common/content/turbine, common/tile/turbine, common/block/turbine) ported to Sunrise's native mod API"
+
+[lib]
+name = "mekanism_generators_turbine"
+path = "src/lib.rs"
+
+[dependencies]
+log = "0.4"
+mekanism-generators = { path = "../mekanism-generators" }
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api" }
+mekanism-api = { path = "../mekanism-api" }
+mekanism-capabilities = { path = "../mekanism-capabilities" }
+mekanism-components = { path = "../mekanism-components" }
+mekanism-containers = { path = "../mekanism-containers" }
+mekanism-helpers = { path = "../mekanism-helpers" }
+mekanism-multiblock = { path = "../mekanism-multiblock" }
+mekanism-multiblocks = { path = "../mekanism-multiblocks" }
+mekanism-transmitters = { path = "../mekanism-transmitters" }
+mekanism-util = { path = "../mekanism-util" }
+
+[dev-dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api", features = ["testing"] }
+mekanism-config = { path = "../mekanism-config" }

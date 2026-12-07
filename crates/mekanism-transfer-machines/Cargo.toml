@@ -1,0 +1,36 @@
+[package]
+name = "mekanism-transfer-machines"
+version = "10.8.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Mekanism's transfer machines (tile/machine: the electric pump, fluidic plenisher, electrolytic separator, dimensional stabilizer, rotary condensentrator, pressurized reaction chamber, antiprotonic nucleosynthesizer and solar neutron activator) ported to Sunrise's native mod API"
+
+[lib]
+name = "mekanism_transfer_machines"
+path = "src/lib.rs"
+
+[dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api" }
+log = "0.4"
+
+mekanism-api = { path = "../mekanism-api" }
+mekanism-blocks = { path = "../mekanism-blocks" }
+mekanism-capabilities = { path = "../mekanism-capabilities" }
+mekanism-config = { path = "../mekanism-config" }
+mekanism-containers = { path = "../mekanism-containers" }
+mekanism-inventory = { path = "../mekanism-inventory" }
+mekanism-machine-screens = { path = "../mekanism-machine-screens" }
+mekanism-machines = { path = "../mekanism-machines" }
+mekanism-screens = { path = "../mekanism-screens" }
+mekanism-multiblock = { path = "../mekanism-multiblock" }
+mekanism-recipe-lookup = { path = "../mekanism-recipe-lookup" }
+mekanism-recipes = { path = "../mekanism-recipes" }
+mekanism-tile = { path = "../mekanism-tile" }
+mekanism-util = { path = "../mekanism-util" }
+
+[dev-dependencies]
+mekanism-gui = { path = "../mekanism-gui" }
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api", features = ["testing"] }
+mekanism-recipe-lookup = { path = "../mekanism-recipe-lookup" }
+serde_json = "1"

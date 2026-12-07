@@ -1,0 +1,48 @@
+# Mekanism Config Package A4 — Porting Ledger
+
+Upstream: `mekanism-src/src/main/java/mekanism/common/config/` (36 Java files, 3,490 lines; Mekanism 10.8.0, branch `26.3`, commit `ae01d09a`).
+Sunrise reference: `sunrise` (`crates/sunrise-mod-vocab/src/configs.rs`, `crates/sunrise-mod-vocab/src/parts/configs.rs`, `crates/sunrise-mod-vocab/src/game.rs:193-214`, `docs/modding/src/how-to/mod-settings.md`).
+
+| Java file | Decision & target | Note |
+|---|---|---|
+| `BaseMekanismConfig.java` | **Ported & Mapped** → `mekanism_config::spec::{BuiltConfigSpec, MekanismConfigFile}` (`src/spec.rs`) | Tracks all cached values, loaded flag, `clear_cache(unloading)`, and atomic `save()` with 3-retry logic (writing to Sunrise `ConfigSnapshot.path` instead of spawning a daemon `ExecutorService` thread per config). |
+| `ClientConfig.java` | **Ported & Mapped** → `mekanism_config::ClientConfig` (`src/client.rs`) → `ConfigKind::Client` (`Mekanism/client.toml`) | All 30 client settings + all 12 persisted `[window.<savePath>]` entries (`x`, `y`, optional `pinned`), exact keys/sections/defaults/ranges/restart flags, plus `update_window_position` and `last_window_position`. |
+| `GearConfig.java` | **Ported & Mapped** → `mekanism_config::GearConfig` (`src/gear.rs`) → `ConfigKind::Server` (`Mekanism/gear.toml`) | All 108 gear/tool/Meka-Tool/MekaSuit entries across all 13 sections and nested `energy_usage`/`damage_absorption` subsections with exact keys, defaults, and ranges. |
+| `GeneralConfig.java` | **Ported & Mapped** → `mekanism_config::GeneralConfig` (`src/general.rs`) → `ConfigKind::Server` (`Mekanism/general.toml`) | All 77 general gameplay, radiation, multiblock, security, pump, laser, digital miner, boiler, TEP, SPS, and Oredictionificator settings with exact keys, defaults, ranges, restart flags, and dev-mode `alphaWarning`. |
+| `IConfigTranslation.java` | **Ported** → `mekanism_config::translation::{IConfigTranslation, ConfigTranslation, section_button_title}` (`src/translation.rs`) | Extends `mekanism_api::text::HasTranslationKey`; `applyToBuilder` is absorbed directly by `ConfigSpecBuilder::push` and `define_*`. |
+| `IMekanismConfig.java` | **Ported** → `mekanism_config::spec::MekanismConfigFile` (`src/spec.rs`) | Trait shared by all 9 core configs and future addon crates (`generators`, `tools`, `additions`). |
+| `LocalConfig.java` | **Ported & Mapped** → `mekanism_config::LocalConfig` (`src/local.rs`) → `ConfigKind::Common` (`Mekanism/local.toml`) | All 5 local/common settings (`compactEnergyThreshold`, `temperatureUnit`, `enableDecayTimers`, `copyBlockData`, `holidays`). |
+| `MekanismConfig.java` | **Ported & Mapped** → `mekanism_config::MekanismConfig` (`src/lib.rs`) | Holds all 9 configs (both isolated `MekanismConfig::new()` and process-wide `MekanismConfig::global()`), `all_configs()`, and `register_configs(&mut dyn ConfigSpecsRegistrar)`. |
+| `MekanismConfigHelper.java` | **Ported & Mapped** → `mekanism_config::spec::{MEKANISM_CONFIG_FOLDER, register_mekanism_config}` + `MekanismConfigFile::on_config_event` (`src/spec.rs`) → `mod_api::{ConfigSpecsRegistrar::register_config, ConfigSpec, ConfigListener, ConfigEvent}` | Registers `"Mekanism/<name>.toml"` with owner-bound `ConfigListener` delivering `Loading`, `Reloading`, and `Unloading`. `FMLPaths.CONFIGDIR` directory creation is handled by Sunrise's loader. |
+| `MekanismConfigTranslations.java` | **Ported** → `mekanism_config::translation::{MekanismConfigTranslations, TierTranslations, OreConfigTranslations, OreVeinConfigTranslations}` (`src/translation.rs`) | All 332 static enum variants (including upstream's exact `configuration.mekanism..gear.meka_suit.toughness` and `gear.energy_table` keys) plus dynamic tier/ore/vein translation generators. |
+| `MekanismStartupConfig.java` | **Ported & Mapped** → `mekanism_config::MekanismStartupConfig` (`src/startup.rs`) → `ConfigKind::Common` (`Mekanism/startup.toml`) | All 12 `gameRestart` armor/toughness/knockback-resistance entries under `[gear.armored_free_runner]`, `[gear.armored_jetpack]`, `[gear.mekasuit]`. See `docs/gaps/port-a4.md` regarding `ModConfig.Type.STARTUP` timing. |
+| `StorageConfig.java` | **Ported & Mapped** → `mekanism_config::StorageConfig` (`src/storage.rs`) → `ConfigKind::Server` (`Mekanism/machine-storage.toml`) | All 4 machine energy storage entries (`laserAmplifier`, `laserTractorBeam`, `teleporter`, `spsPort`). |
+| `TierConfig.java` | **Ported & Mapped** → `mekanism_config::TierConfig` (`src/tier.rs`) → `ConfigKind::Server` (`Mekanism/tiers.toml`) | All 11 tier families (energy cubes, fluid tanks, chemical tanks, bins, induction cells/providers, cables, pipes, tubes, transporters, conductors) indexed by `mekanism_api::tier::BaseTier`, breaking Java's circular dependency with `common/tier/*`. |
+| `TranslationPreset.java` | **Ported** → `mekanism_config::translation::TranslationPreset` (`src/translation.rs`) | `EnergyStorage` and `EnergyUsage` path/title/tooltip builders. |
+| `UsageConfig.java` | **Ported & Mapped** → `mekanism_config::UsageConfig` (`src/usage.rs`) → `ConfigKind::Server` (`Mekanism/machine-usage.toml`) | All 35 machine energy usage entries + `randomizedConsumption` (`worldRestart`) + `[teleporter]` section (`base`, `distance`, `dimensionPenalty`). |
+| `WorldConfig.java` | **Ported & Mapped** → `mekanism_config::WorldConfig` (`src/world.rs`) → `ConfigKind::Server` (`Mekanism/world.toml`) | Retrogen flags, all 5 ores × 10 veins with `ConfigurableHeightRange`/`ConfigurableVerticalAnchor` dependent validators, and `[salt]` with `maxRadius >= minRadius` validator. |
+| `package-info.java` | **Dropped** | Java `@NullMarked` annotation; Rust expresses nullability via `Option<T>`. |
+| `listener/ConfigBasedCachedFloatSupplier.java` | **Ported** → `mekanism_config::listener::ConfigBasedCachedFloatSupplier` (`src/listener.rs`) | Lock-free atomic `f32` cache with lazy init and weak invalidation refresh callbacks. |
+| `listener/ConfigBasedCachedIntSupplier.java` | **Ported** → `mekanism_config::listener::ConfigBasedCachedIntSupplier` (`src/listener.rs`) | Lock-free atomic `i32` cache with lazy init and weak invalidation refresh callbacks. |
+| `listener/ConfigBasedCachedLongSupplier.java` | **Ported** → `mekanism_config::listener::ConfigBasedCachedLongSupplier` (`src/listener.rs`) | Lock-free atomic `i64` cache with lazy init and weak invalidation refresh callbacks. |
+| `listener/ConfigBasedCachedSupplier.java` | **Ported** → `mekanism_config::listener::ConfigBasedCachedSupplier<T>` (`src/listener.rs`) | `RwLock`-backed generic derived cache with lazy init and weak invalidation refresh callbacks. |
+| `listener/package-info.java` | **Dropped** | Java `@NullMarked` annotation. |
+| `value/CachedBooleanValue.java` | **Ported** → `mekanism_config::value::CachedBooleanValue` (`src/value.rs`) | Lock-free `AtomicBool` cached value. |
+| `value/CachedByteValue.java` | **Ported** → `mekanism_config::value::CachedByteValue` (`src/value.rs`) | Lock-free `AtomicI8` range-checked cached value. |
+| `value/CachedConfigValue.java` | **Ported** → `mekanism_config::value::CachedConfigValue<T>` (`src/value.rs`) | Type alias `CachedResolvableConfigValue<T, T>` for identity-resolved values (e.g. `cardboardModBlacklist`). |
+| `value/CachedDoubleValue.java` | **Ported** → `mekanism_config::value::CachedDoubleValue` (`src/value.rs`) | Lock-free `AtomicU64`-bits `f64` range-checked cached value. |
+| `value/CachedEnumValue.java` | **Ported** → `mekanism_config::value::CachedEnumValue<T>` (`src/value.rs`) | `RwLock`-backed enum value with case-insensitive TOML parsing (`ConfigEnum`). |
+| `value/CachedFloatValue.java` | **Ported** → `mekanism_config::value::CachedFloatValue` (`src/value.rs`) | Lock-free `f32` cached value backed by `f64` TOML numbers with `[-f32::MAX, f32::MAX]` clamping. |
+| `value/CachedIntValue.java` | **Ported** → `mekanism_config::value::CachedIntValue` (`src/value.rs`) | Lock-free `AtomicI32` cached value with range or custom predicate validation and `get_as_i64()`. |
+| `value/CachedLongValue.java` | **Ported** → `mekanism_config::value::CachedLongValue` (`src/value.rs`) | Lock-free `AtomicI64` cached value (`define_long_positive`, `define_long_min`, `define_long_in_range`). |
+| `value/CachedMapConfigValue.java` | **Ported** → `mekanism_config::value::CachedMapConfigValue<K, V>` (`src/value.rs`) | Type alias `CachedResolvableConfigValue<HashMap<K, V>, Vec<String>>` encoding maps as deterministically sorted string lists. |
+| `value/CachedOredictionificatorConfigValue.java` | **Ported** → `mekanism_config::value::CachedOredictionificatorConfigValue` (`src/value.rs`) | Parses/validates lowercase `mod_api::Identifier` tag prefixes into `HashMap<String, Vec<String>>`. |
+| `value/CachedResolvableConfigValue.java` | **Ported** → `mekanism_config::value::CachedResolvableConfigValue<T, R>` (`src/value.rs`) | Generic `RwLock`-backed cached value resolving raw TOML representation `R` into runtime value `T`. |
+| `value/CachedShortValue.java` | **Ported** → `mekanism_config::value::CachedShortValue` (`src/value.rs`) | Lock-free `AtomicI16` range-checked cached value. |
+| `value/CachedValue.java` | **Ported** → `mekanism_config::value::{CachedValueHandle, ConfigValueInvalidationListener, ListenerId}` (`src/value.rs`) | Common invalidation listener registry (`add`, `remove`, `remove_matching` with `Any` downcast, `clear_cache(unloading)`). |
+| `value/package-info.java` | **Dropped** | Java `@NullMarked` annotation. |
+
+## Summary counts (36 Java files)
+
+- **Ported / Ported & Mapped**: **33** Java files
+- **Dropped**: **3** Java files (`package-info.java`, `listener/package-info.java`, `value/package-info.java` — Java `@NullMarked` stubs)

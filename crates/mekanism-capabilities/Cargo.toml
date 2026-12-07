@@ -1,0 +1,22 @@
+[package]
+name = "mekanism-capabilities"
+version = "10.8.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Mekanism capability plumbing and energy containers (package B1) ported to Sunrise's native mod API"
+
+[lib]
+name = "mekanism_capabilities"
+path = "src/lib.rs"
+
+[dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api" }
+mekanism-api = { path = "../mekanism-api" }
+mekanism-helpers = { path = "../mekanism-helpers" }
+mekanism-config = { path = "../mekanism-config" }
+log = "0.4"
+
+[dev-dependencies]
+mekanism-test-host = { path = "../mekanism-test-host" }
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api", features = ["testing"] }

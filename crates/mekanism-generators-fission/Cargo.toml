@@ -1,0 +1,35 @@
+[package]
+name = "mekanism-generators-fission"
+version = "10.8.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Mekanism Generators' fission reactor (multiblock, block entities, screens and renderer) ported to Sunrise's native mod API"
+
+[lib]
+name = "mekanism_generators_fission"
+path = "src/lib.rs"
+
+[dependencies]
+log = "0.4"
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api" }
+mekanism-api = { path = "../mekanism-api" }
+mekanism-capabilities = { path = "../mekanism-capabilities" }
+mekanism-components = { path = "../mekanism-components" }
+mekanism-config = { path = "../mekanism-config" }
+mekanism-generators = { path = "../mekanism-generators" }
+mekanism-containers = { path = "../mekanism-containers" }
+mekanism-gui = { path = "../mekanism-gui" }
+mekanism-helpers = { path = "../mekanism-helpers" }
+mekanism-machine-screens = { path = "../mekanism-machine-screens" }
+mekanism-multiblock = { path = "../mekanism-multiblock" }
+mekanism-multiblocks = { path = "../mekanism-multiblocks" }
+mekanism-radiation = { path = "../mekanism-radiation" }
+mekanism-render = { path = "../mekanism-render" }
+mekanism-screens = { path = "../mekanism-screens" }
+mekanism-tile = { path = "../mekanism-tile" }
+mekanism-transmitters = { path = "../mekanism-transmitters" }
+mekanism-util = { path = "../mekanism-util" }
+
+[dev-dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api", features = ["testing"] }

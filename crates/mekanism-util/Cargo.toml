@@ -1,0 +1,25 @@
+[package]
+name = "mekanism-util"
+version = "10.8.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Mekanism common/util helpers ported to Sunrise's native mod API"
+
+[lib]
+name = "mekanism_util"
+path = "src/lib.rs"
+
+[dependencies]
+log = "0.4"
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api" }
+mekanism-api = { path = "../mekanism-api" }
+mekanism-config = { path = "../mekanism-config" }
+mekanism-helpers = { path = "../mekanism-helpers" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+getrandom = "0.2"
+
+[dev-dependencies]
+sunrise-core = { path = "../../sunrise/crates/sunrise-core" }
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api", features = ["testing"] }

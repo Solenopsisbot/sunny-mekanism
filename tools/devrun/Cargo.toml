@@ -1,0 +1,51 @@
+[package]
+name = "devrun"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# The local dev loop's game executable: the game's fixed entry with `crates/mekanism` and any
+# selected Mekanism addon crates linked in, so the port's mod crates run without an SDK and without
+# rebuilding the game per edit. Standalone (not a workspace member): it builds with the `fast`
+# profile into the same target directory as the game, beside it.
+[workspace]
+
+# Sunrise's `fast` profile, so the dependency crates resolve to the units the game build made.
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+
+[features]
+# Core alone by default; pass `--features generators`, `--features tools`, `--features additions`,
+# or `--features all` (or set `MODS=...` in `tools/devrun/run.sh`) to link addon modules.
+default = []
+generators = ["dep:devrun-generators"]
+tools = ["dep:devrun-tools"]
+additions = ["dep:devrun-additions"]
+all = ["generators", "tools", "additions"]
+
+[dependencies]
+# Default features: the game build is `cargo build --profile fast -p sunrise-game`, and another
+# feature set here would rebuild every crate instead of reusing it.
+sunrise-game = { path = "../../sunrise/crates/sunrise-game" }
+sunrise-client = { path = "../../sunrise/crates/sunrise-client", default-features = false }
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api" }
+sunrise-mod-host = { path = "../../sunrise/crates/sunrise-mod-host", default-features = false }
+sunrise-mod-package = { path = "../../sunrise/crates/sunrise-mod-package", default-features = false }
+
+mekanism = { path = "../../crates/mekanism" }
+# Renamed optional addon deps keep the canonical crate names free for `pa/runner_source.py` when
+# it uses this manifest as a template and injects non-optional addon dependencies.
+devrun-generators = { package = "mekanism-generators-mod", path = "../../crates/mekanism-generators-mod", optional = true }
+devrun-tools = { package = "mekanism-tools-mod", path = "../../crates/mekanism-tools-mod", optional = true }
+devrun-additions = { package = "mekanism-additions-mod", path = "../../crates/mekanism-additions-mod", optional = true }
+
+# The checkout's own patches (`sunrise/Cargo.toml` `[patch.crates-io]`), so every
+# patched package keeps the source id the game build used instead of the registry's copy.
+[patch.crates-io]
+wgpu-hal = { path = "../../sunrise/third_party/wgpu-hal" }
+naga = { path = "../../sunrise/third_party/naga" }
+libmimalloc-sys = { path = "../../sunrise/third_party/libmimalloc-sys" }
+winit = { path = "../../sunrise/third_party/winit" }

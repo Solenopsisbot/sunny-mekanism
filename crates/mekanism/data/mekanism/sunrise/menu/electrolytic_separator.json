@@ -1,0 +1,7 @@
+{
+  "slots": 6,
+  "data_slots": 27,
+  "inputs": [2],
+  "results": [1],
+  "block_slots": [null, null, 0, 1, 2, 3]
+}

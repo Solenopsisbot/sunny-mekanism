@@ -1,0 +1,23 @@
+[package]
+name = "mekanism-tools"
+version = "10.8.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Mekanism: Tools (the separate mekanismtools module) ported to Sunrise's native mod API"
+
+[lib]
+name = "mekanism_tools"
+path = "src/lib.rs"
+
+[dependencies]
+log = "0.4"
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api" }
+mekanism-api = { path = "../mekanism-api" }
+mekanism-components = { path = "../mekanism-components" }
+mekanism-config = { path = "../mekanism-config" }
+mekanism-tools-gear = { path = "../mekanism-tools-gear" }
+mekanism-util = { path = "../mekanism-util" }
+
+[dev-dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api", features = ["testing"] }

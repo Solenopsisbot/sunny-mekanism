@@ -1,0 +1,31 @@
+[package]
+name = "mekanism-machine-screens"
+version = "10.8.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Mekanism's machine screens (package D5a) ported to Sunrise's native mod API"
+
+[lib]
+name = "mekanism_machine_screens"
+path = "src/lib.rs"
+
+[dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api" }
+mekanism-api = { path = "../mekanism-api" }
+mekanism-components = { path = "../mekanism-components" }
+mekanism-content = { path = "../mekanism-content" }
+mekanism-gui = { path = "../mekanism-gui" }
+mekanism-helpers = { path = "../mekanism-helpers" }
+mekanism-inventory = { path = "../mekanism-inventory" }
+mekanism-menus = { path = "../mekanism-menus" }
+mekanism-miner = { path = "../mekanism-miner" }
+mekanism-network = { path = "../mekanism-network" }
+mekanism-recipes = { path = "../mekanism-recipes" }
+mekanism-screens = { path = "../mekanism-screens" }
+mekanism-tile = { path = "../mekanism-tile" }
+mekanism-util = { path = "../mekanism-util" }
+log = "0.4"
+
+[dev-dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api", features = ["testing"] }

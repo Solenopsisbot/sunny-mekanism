@@ -1,0 +1,26 @@
+# The Sunny Mekanism workspace. Every crate depends on the Sunrise mod API through the local
+# `sunrise` symlink (-> a checkout of sunrise-org/sunrise), e.g.:
+#   sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api" }
+# See README.md for setup and build instructions.
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+exclude = ["scratch", "mekanism-src", "mods", "sunrise"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+
+# Sunrise's own dev profile: full debuginfo pushes this box into the OOM killer, and the mod API's
+# generator crates are far faster optimised.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.sunrise-mod-api-gen]
+opt-level = 3
+[profile.dev.package.syn]
+opt-level = 3
+[profile.dev.package.proc-macro2]
+opt-level = 3

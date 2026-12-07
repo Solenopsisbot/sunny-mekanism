@@ -1,0 +1,30 @@
+[package]
+name = "mekanism-standalone"
+version = "10.8.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Mekanism's standalone tiles and lasers (tile root, tile/laser) ported to Sunrise's native mod API"
+
+[lib]
+name = "mekanism_standalone"
+path = "src/lib.rs"
+
+[dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api" }
+mekanism-api = { path = "../mekanism-api" }
+mekanism-blocks = { path = "../mekanism-blocks" }
+mekanism-capabilities = { path = "../mekanism-capabilities" }
+mekanism-components = { path = "../mekanism-components" }
+mekanism-config = { path = "../mekanism-config" }
+mekanism-containers = { path = "../mekanism-containers" }
+mekanism-inventory = { path = "../mekanism-inventory" }
+mekanism-menus = { path = "../mekanism-menus" }
+mekanism-security = { path = "../mekanism-security" }
+mekanism-tile = { path = "../mekanism-tile" }
+mekanism-transmitters = { path = "../mekanism-transmitters" }
+mekanism-util = { path = "../mekanism-util" }
+log = "0.4"
+
+[dev-dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api", features = ["testing"] }

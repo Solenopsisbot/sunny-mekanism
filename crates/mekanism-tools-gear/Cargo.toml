@@ -1,0 +1,28 @@
+[package]
+name = "mekanism-tools-gear"
+version = "10.8.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Mekanism's tools and armour items and the Meka-Tool modules ported to Sunrise's native mod API"
+
+[lib]
+name = "mekanism_tools_gear"
+path = "src/lib.rs"
+
+[dependencies]
+log = "0.4"
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api" }
+mekanism-api = { path = "../mekanism-api" }
+mekanism-capabilities = { path = "../mekanism-capabilities" }
+mekanism-components = { path = "../mekanism-components" }
+mekanism-config = { path = "../mekanism-config" }
+mekanism-gear = { path = "../mekanism-gear" }
+mekanism-helpers = { path = "../mekanism-helpers" }
+mekanism-items = { path = "../mekanism-items" }
+mekanism-registration = { path = "../mekanism-registration" }
+mekanism-security = { path = "../mekanism-security" }
+mekanism-util = { path = "../mekanism-util" }
+
+[dev-dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api", features = ["testing"] }

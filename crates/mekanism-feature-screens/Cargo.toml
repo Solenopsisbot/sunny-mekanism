@@ -1,0 +1,27 @@
+[package]
+name = "mekanism-feature-screens"
+version = "10.8.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Mekanism's QIO, recipe-book, robit and item screens and its tooltip helper (package D5b) ported to Sunrise's native mod API"
+
+[lib]
+name = "mekanism_feature_screens"
+path = "src/lib.rs"
+
+[dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api" }
+mekanism-api = { path = "../mekanism-api" }
+mekanism-config = { path = "../mekanism-config" }
+mekanism-gui = { path = "../mekanism-gui" }
+mekanism-menus = { path = "../mekanism-menus" }
+mekanism-network = { path = "../mekanism-network" }
+mekanism-recipes = { path = "../mekanism-recipes" }
+mekanism-screens = { path = "../mekanism-screens" }
+mekanism-security = { path = "../mekanism-security" }
+mekanism-tile = { path = "../mekanism-tile" }
+log = "0.4"
+
+[dev-dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api", features = ["testing", "engine-test-platform"] }

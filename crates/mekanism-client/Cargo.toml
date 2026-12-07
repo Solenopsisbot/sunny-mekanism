@@ -1,0 +1,25 @@
+[package]
+name = "mekanism-client"
+version = "10.8.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Mekanism's remaining client glue (sounds, particles, key bindings, picture-in-picture, the client root) ported to Sunrise's native mod API"
+
+[lib]
+name = "mekanism_client"
+path = "src/lib.rs"
+
+[dependencies]
+log = "0.4"
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api" }
+mekanism-api = { path = "../mekanism-api" }
+mekanism-items = { path = "../mekanism-items" }
+mekanism-network = { path = "../mekanism-network" }
+mekanism-radiation = { path = "../mekanism-radiation" }
+mekanism-transmitters = { path = "../mekanism-transmitters" }
+mekanism-transmitter-blocks = { path = "../mekanism-transmitter-blocks" }
+mekanism-render = { path = "../mekanism-render" }
+
+[dev-dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api", features = ["testing"] }

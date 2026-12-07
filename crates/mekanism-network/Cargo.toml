@@ -1,0 +1,32 @@
+[package]
+name = "mekanism-network"
+version = "10.8.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Mekanism's packets (common/network) ported to Sunrise's native mod API payloads"
+
+[lib]
+name = "mekanism_network"
+path = "src/lib.rs"
+
+[dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api" }
+mekanism-api = { path = "../mekanism-api" }
+mekanism-capabilities = { path = "../mekanism-capabilities" }
+mekanism-components = { path = "../mekanism-components" }
+mekanism-content = { path = "../mekanism-content" }
+mekanism-helpers = { path = "../mekanism-helpers" }
+mekanism-items = { path = "../mekanism-items" }
+mekanism-menus = { path = "../mekanism-menus" }
+mekanism-qio = { path = "../mekanism-qio" }
+mekanism-radiation = { path = "../mekanism-radiation" }
+mekanism-recipes = { path = "../mekanism-recipes" }
+mekanism-security = { path = "../mekanism-security" }
+mekanism-tile = { path = "../mekanism-tile" }
+mekanism-util = { path = "../mekanism-util" }
+log = "0.4"
+
+[dev-dependencies]
+mekanism-test-host = { path = "../mekanism-test-host" }
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api", features = ["testing"] }

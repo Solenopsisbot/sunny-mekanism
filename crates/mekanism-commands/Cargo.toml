@@ -1,0 +1,27 @@
+[package]
+name = "mekanism-commands"
+version = "10.8.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Mekanism's /mek commands, advancement table and triggers, tag keys and service access, ported to Sunrise's native mod API"
+
+[lib]
+name = "mekanism_commands"
+path = "src/lib.rs"
+
+[dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api" }
+mekanism-api = { path = "../mekanism-api" }
+mekanism-blocks = { path = "../mekanism-blocks" }
+mekanism-components = { path = "../mekanism-components" }
+mekanism-config = { path = "../mekanism-config" }
+mekanism-gear = { path = "../mekanism-gear" }
+mekanism-radiation = { path = "../mekanism-radiation" }
+mekanism-util = { path = "../mekanism-util" }
+mekanism-worldgen = { path = "../mekanism-worldgen" }
+log = "0.4"
+serde_json = "1"
+
+[dev-dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api", features = ["testing"] }

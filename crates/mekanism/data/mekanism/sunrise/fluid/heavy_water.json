@@ -1,0 +1,9 @@
+{
+  "sprite": "minecraft:block/water_still",
+  "tint": 4279047253,
+  "world": {},
+  "temperature": 300,
+  "density": 1000,
+  "viscosity": 1000,
+  "light_level": 0
+}

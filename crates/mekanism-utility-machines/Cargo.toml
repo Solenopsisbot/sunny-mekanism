@@ -1,0 +1,41 @@
+[package]
+name = "mekanism-utility-machines"
+version = "10.8.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Mekanism's utility machines (tile/machine: nutritional liquifier, painting machine, pigment mixer and extractor, oredictionificator, resistive and fuelwood heaters, seismic vibrator) ported to Sunrise's native mod API"
+
+[lib]
+name = "mekanism_utility_machines"
+path = "src/lib.rs"
+
+[dependencies]
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api" }
+log = "0.4"
+
+mekanism-api = { path = "../mekanism-api" }
+mekanism-blocks = { path = "../mekanism-blocks" }
+mekanism-capabilities = { path = "../mekanism-capabilities" }
+mekanism-config = { path = "../mekanism-config" }
+mekanism-containers = { path = "../mekanism-containers" }
+mekanism-content = { path = "../mekanism-content" }
+mekanism-inventory = { path = "../mekanism-inventory" }
+mekanism-machine-screens = { path = "../mekanism-machine-screens" }
+mekanism-machines = { path = "../mekanism-machines" }
+mekanism-recipe-lookup = { path = "../mekanism-recipe-lookup" }
+mekanism-recipes = { path = "../mekanism-recipes" }
+mekanism-tile = { path = "../mekanism-tile" }
+mekanism-util = { path = "../mekanism-util" }
+
+# The client half (`readout::menu_elements`): `ScreenKind`'s element builder and the screen it
+# fills, and the payload a screen's field sends (`docs/gaps/port-w36.md`).
+mekanism-screens = { path = "../mekanism-screens" }
+mekanism-gui = { path = "../mekanism-gui" }
+mekanism-network = { path = "../mekanism-network" }
+
+[dev-dependencies]
+mekanism-test-host = { path = "../mekanism-test-host" }
+sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api", features = ["testing"] }
+mekanism-recipe-lookup = { path = "../mekanism-recipe-lookup" }
+serde_json = "1"
