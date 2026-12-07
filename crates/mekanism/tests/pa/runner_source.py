@@ -98,7 +98,10 @@ def stage_runner(destination, name):
     deps = [f'{crate} = {{ path = "{ROOT}/crates/{crate}" }}' for crate in crates]
     cargo = cargo.replace("[dependencies]", "[dependencies]\n" + "\n".join(deps))
     (destination / "Cargo.toml").write_text(cargo)
-    shutil.copy2(ROOT / "sunrise/Cargo.lock", destination)
+    lock = ROOT / "sunrise/Cargo.lock"
+    if not lock.is_file():
+        lock = ROOT / "Cargo.lock"
+    shutil.copy2(lock, destination)
 
     built, entries = [], []
     for mod, (crate, _) in mods.items():
