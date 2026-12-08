@@ -257,6 +257,16 @@ impl mod_api::Hooks for MekanismGenerators {
         client::register_standalone_models(context, event);
     }
 
+    /// `RegisterSpecialModelRendererEvent`: the wind generator's spinning item model
+    /// (`mekanismgenerators:wind_generator_model`, `RenderWindGeneratorItem`).
+    fn register_special_model_renderer(
+        &self,
+        context: &mod_api::RegistrationContext,
+        event: &mut mod_api::RegisterSpecialModelRendererEvent<'_>,
+    ) {
+        client::register_special_model_renderer(context, event);
+    }
+
     /// Client level closed: drop cached generator render state for the unloaded level (P67).
     fn client_level_unload(
         &self,

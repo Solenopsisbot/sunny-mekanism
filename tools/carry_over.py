@@ -235,13 +235,14 @@ SUPPORTED_ITEM_MODEL_TYPES = frozenset({
     "mekanism:component_item",
 })
 # Special item model renderers registered via `Hooks::register_special_model_renderer`:
-# core P54 (`crates/mekanism/src/client_models.rs`) and Tools P34
-# (`crates/mekanism-tools-mod/src/client.rs`). `mekanismgenerators:wind_generator_model` has no
-# registered renderer yet.
+# core P54 (`crates/mekanism/src/client_models.rs`), Generators
+# (`crates/mekanism-generators-mod/src/client.rs`), and Tools P34
+# (`crates/mekanism-tools-mod/src/client.rs`).
 SUPPORTED_SPECIAL_MODEL_RENDERERS = frozenset({
     "mekanism:fluid_tank",
     "mekanism:energy_cube",
     "mekanism:robit",
+    "mekanismgenerators:wind_generator_model",
     "mekanismtools:shield",
 })
 # Item tint sources registered via `Hooks::register_item_tint_sources`

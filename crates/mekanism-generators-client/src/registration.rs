@@ -131,7 +131,7 @@ pub const STANDALONE_MODELS: [&str; 1] = [crate::model::WIND_GENERATOR_BLADES];
 
 /// The special item model types (`specialItemRenderers`): the wind generator's item.
 pub const SPECIAL_MODEL_RENDERERS: [(&str, &str); 1] = [(
-    "mekanismgenerators:wind_generator_model",
+    crate::render::wind::WIND_GENERATOR_SPECIAL_ID,
     "crate::render::wind::submit_item",
 )];
 

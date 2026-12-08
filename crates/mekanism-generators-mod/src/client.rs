@@ -8,6 +8,7 @@
 //! | `RegisterMenuScreensEvent` | [`register_screens`]: F1c's eight, F2a's two and F2b's five | `Hooks::register` (a menu's factory is a registrar call) |
 //! | `RegisterLayerDefinitions` | [`register_layer_definitions`]: `ModelTurbine.TURBINE_LAYER` | `Hooks::register_layer_definitions` |
 //! | `ModelEvent.RegisterStandalone` | [`register_standalone_models`]: `GeneratorsModelCache.WIND_GENERATOR_BLADES` | `Hooks::standalone_models` |
+//! | `RegisterSpecialModelRendererEvent` | [`register_special_model_renderer`], [`WindGeneratorItemRenderer`] | `Hooks::register_special_model_renderer` |
 //! | `ModelEvent.BakingCompleted` | [`client_setup`] and [`client_resources_reloaded`]: the model cache | `Hooks::client_setup`, `Hooks::client_resources_reloaded` |
 //! | `GeneratorsClient` (mod list entry, config screen) | nothing: a mod's display info and config screen are the launcher's | — |
 //! | `TextureAtlasStitchedEvent` (`GeneratorsSpecialColors`) | **gap**: no atlas hook (`docs/gaps/port-f1c.md`) | — |
@@ -17,6 +18,9 @@
 use crate::LOG_TAG;
 use mekanism_generators::menus;
 use mekanism_generators_client::model::{self, GeneratorsModelCache};
+use mekanism_generators_client::render::wind::{
+    self, ItemState as WindItemState, WIND_GENERATOR_BLOCK_MODEL, WIND_GENERATOR_SPECIAL_ID,
+};
 use mekanism_generators_fission::screens;
 use mekanism_generators_fusion::screen as fusion_screens;
 use mekanism_registration::fluid::{
@@ -24,9 +28,12 @@ use mekanism_registration::fluid::{
 };
 use mekanism_screens::screen::registry::{ScreenCatalog, ScreenKind};
 use mod_api::{
-    ClientReloadHost, ClientResourcesReloadedEvent, ClientSetupContext, FluidModel,
-    LayerDefinition, RegisterFluidModelsEvent, RegisterLayerDefinitionsEvent, Registrar,
-    RegistrationContext, StandaloneModelsEvent,
+    ClientHost, ClientReloadHost, ClientResourcesReloadedEvent, ClientSetupContext, FluidModel,
+    Identifier, LayerDefinition, RegisterFluidModelsEvent, RegisterLayerDefinitionsEvent,
+    RegisterSpecialModelRendererEvent, Registrar, RegistrationContext, SpecialModelBakeContext,
+    SpecialModelCollector, SpecialModelContext, SpecialModelFactory, SpecialModelGeometry,
+    SpecialModelRenderType, SpecialModelRenderer, SpecialModelStack, SpecialModelSubmitOptions,
+    SpecialModelTints, StandaloneModelsEvent,
 };
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
@@ -198,6 +205,111 @@ pub fn register_standalone_models(
     event.register_model(model::WIND_GENERATOR_BLADES);
 }
 
+/// Baked special item renderer for the Wind Generator (`RenderWindGeneratorItem.java:31-121`).
+///
+/// Draws `mekanismgenerators:block/wind_generator` first and then spins
+/// `mekanismgenerators:block/wind_generator_blades` at [`wind::BLADE_OFFSET`] by `16°/tick` while
+/// the client is running normally in a dimension without `c:no_wind`.
+pub struct WindGeneratorItemRenderer {
+    base_model: SpecialModelGeometry,
+    blades_model: SpecialModelGeometry,
+    /// `(angle, last_ticks_updated)` matching `RenderWindGeneratorItem.angle` / `lastTicksUpdated`.
+    animation: Mutex<(i32, i64)>,
+}
+
+impl WindGeneratorItemRenderer {
+    /// `RenderWindGeneratorItem.Unbaked.bake` (`RenderWindGeneratorItem.java:113-115`): bakes
+    /// both the generator body block model and its standalone blade model.
+    pub fn bake(context: &dyn SpecialModelBakeContext) -> Result<Self, String> {
+        let base_model = context.bake_model(WIND_GENERATOR_BLOCK_MODEL)?;
+        let blades_model = context.bake_model(model::WIND_GENERATOR_BLADES)?;
+        Ok(Self {
+            base_model,
+            blades_model,
+            animation: Mutex::new((0, 0)),
+        })
+    }
+}
+
+impl SpecialModelRenderer for WindGeneratorItemRenderer {
+    type Argument = WindItemState;
+
+    fn extract_argument(
+        &self,
+        host: &dyn ClientHost,
+        _stack: &SpecialModelStack<'_>,
+        context: &SpecialModelContext,
+    ) -> Self::Argument {
+        let mut ticking_normally = !host.is_paused() && host.tick_rate().is_none_or(|r| !r.frozen);
+        if ticking_normally
+            && let Some(level) = host.local_player().and_then(|player| player.level(host))
+            && level
+                .dimension_type(host)
+                .and_then(|d| host.registry_entry("minecraft:dimension_type", d.id))
+                .and_then(|entry| host.registry_entry_in_tag(&entry, "c:no_wind"))
+                == Some(true)
+        {
+            ticking_normally = false;
+        }
+
+        let mut anim = self
+            .animation
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        let (angle, last_ticks) = *anim;
+        // Match `RenderWindGeneratorItem.java:46-57`: only advance `angle`/`lastTicksUpdated`
+        // when in a world (where `game_time` is available); passing `last_ticks` outside a world
+        // leaves `(angle, last_ticks)` unchanged while still computing the frame rotation.
+        let ticks = context
+            .game_time
+            .or_else(|| host.clock().map(|clock| clock.game_time))
+            .unwrap_or(last_ticks);
+        let (state, next_angle, next_last) = WindItemState::extract(
+            angle,
+            last_ticks,
+            ticks,
+            ticking_normally,
+            context.partial_tick,
+        );
+        *anim = (next_angle, next_last);
+        state
+    }
+
+    fn submit(
+        &self,
+        argument: &Self::Argument,
+        _context: &SpecialModelContext,
+        collector: &mut SpecialModelCollector<'_>,
+    ) -> Result<(), String> {
+        collector.submit_model(
+            &self.base_model,
+            SpecialModelTints::Untinted,
+            SpecialModelSubmitOptions::default(),
+        )?;
+        let pose = wind::item_blade_pose_matrix(argument);
+        collector.with_pose(pose, |inner| {
+            inner.submit_model(
+                &self.blades_model,
+                SpecialModelTints::Untinted,
+                SpecialModelSubmitOptions::default()
+                    .with_render_type(SpecialModelRenderType::ItemCutout),
+            )
+        })
+    }
+}
+
+/// `GeneratorsClientRegistration.registerSpecialRenderer`: registers
+/// `mekanismgenerators:wind_generator_model` (`RenderWindGeneratorItem`).
+pub fn register_special_model_renderer(
+    _context: &RegistrationContext,
+    event: &mut RegisterSpecialModelRendererEvent<'_>,
+) {
+    event.renderers.register(
+        Identifier::parse(WIND_GENERATOR_SPECIAL_ID).expect("valid wind_generator_model id"),
+        SpecialModelFactory::new(|_| Ok(()), |(), ctx| WindGeneratorItemRenderer::bake(ctx)),
+    );
+}
+
 /// `FMLClientSetupEvent`: resolve the one model this module draws.
 ///
 /// The renderers are not registered yet (their state comes from the generator tiles), so nothing
@@ -318,5 +430,186 @@ mod tests {
                 );
             }
         });
+    }
+
+    #[derive(Default)]
+    struct ModelRecordingBaker {
+        baked_models: Mutex<Vec<String>>,
+    }
+
+    impl SpecialModelBakeContext for ModelRecordingBaker {
+        fn bake_model(&self, model: &str) -> Result<SpecialModelGeometry, String> {
+            self.baked_models.lock().unwrap().push(model.to_owned());
+            Ok(SpecialModelGeometry::new(model.to_owned()))
+        }
+
+        fn bake_geometry(
+            &self,
+            _quads: &[mod_api::SpecialModelQuad],
+        ) -> Result<SpecialModelGeometry, String> {
+            Err("wind generator uses bake_model".to_owned())
+        }
+    }
+
+    #[derive(Default)]
+    struct RecordingSubmission {
+        pose_stack: Vec<[f32; 12]>,
+        submissions: Vec<(String, Option<[f32; 12]>, SpecialModelRenderType)>,
+    }
+
+    impl mod_api::__private::SpecialModelSubmission for RecordingSubmission {
+        fn with_pose(
+            &mut self,
+            transform: [f32; 12],
+            draw: &mut dyn FnMut(&mut SpecialModelCollector<'_>) -> Result<(), String>,
+        ) -> Result<(), String> {
+            self.pose_stack.push(transform);
+            let res = draw(&mut SpecialModelCollector::new(self));
+            self.pose_stack.pop();
+            res
+        }
+
+        fn submit_model(
+            &mut self,
+            geometry: &SpecialModelGeometry,
+            _tints: SpecialModelTints,
+            options: SpecialModelSubmitOptions,
+        ) -> Result<(), String> {
+            let name = geometry
+                .downcast_ref::<String>()
+                .cloned()
+                .expect("ModelRecordingBaker string payload");
+            self.submissions
+                .push((name, self.pose_stack.last().copied(), options.render_type));
+            Ok(())
+        }
+
+        fn submit_stack(
+            &mut self,
+            _stack: &mod_api::ItemStack,
+            _display: mod_api::ItemDisplayContext,
+        ) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn special_model_renderer_hook_registers_wind_generator_model() {
+        use mod_api::__private::game::RegistrationContextNew;
+        use mod_api::testing::with_mods;
+
+        let mods: mod_api::Mods = vec![mod_api::ModEntry::new(
+            crate::MODID,
+            Box::new(crate::MekanismGenerators),
+        )]
+        .into();
+        with_mods(mods, || {
+            let mut registry = mod_api::SpecialModelRendererRegistry::default();
+            mod_api::dispatch_register_special_model_renderer(
+                &RegistrationContext::new(),
+                |listen| registry.register_listener(listen),
+            );
+            let (renderers, replaced) = registry.into_renderers();
+            assert!(replaced.is_empty());
+            let id = Identifier::parse(WIND_GENERATOR_SPECIAL_ID).unwrap();
+            let (owner, _) = renderers
+                .get(&id)
+                .expect("mekanismgenerators:wind_generator_model registered");
+            assert_eq!(*owner, Some(crate::MODID));
+        });
+    }
+
+    #[test]
+    fn wind_generator_item_renderer_spins_and_honors_pause_freeze_and_no_wind() {
+        use mekanism_test_host::TestHost;
+        use mod_api::{
+            prelude::{ItemsHost, PlayersHost},
+            testing::FakeHost,
+        };
+        use std::collections::HashSet;
+        use std::num::NonZeroU32;
+
+        let baker = ModelRecordingBaker::default();
+        let renderer = WindGeneratorItemRenderer::bake(&baker).expect("wind generator bakes");
+        assert_eq!(
+            *baker.baked_models.lock().unwrap(),
+            vec![
+                WIND_GENERATOR_BLOCK_MODEL.to_owned(),
+                model::WIND_GENERATOR_BLADES.to_owned(),
+            ]
+        );
+
+        let mut fake = FakeHost::new();
+        let level = fake.level.level();
+        fake.players.join(0xBEEF, 1, level);
+        let wind_item_id = Identifier::parse("mekanismgenerators:wind_generator").unwrap();
+        fake.registries
+            .resolve_items([wind_item_id.clone()])
+            .unwrap();
+        let mut host = TestHost::from(fake);
+        let player = host.player(0xBEEF).unwrap();
+        host.client_local_player = Some(player);
+        host.level_dimension_types
+            .insert(level, TestHost::overworld_dimension_type());
+
+        let item = host.item_key(&wind_item_id).unwrap();
+        let empty = |_: &str| None;
+        let stack = SpecialModelStack::new(item, NonZeroU32::new(1).unwrap(), &empty);
+
+        // 1. Tick 1, partial_tick 0.5: angle steps 0 -> 16, rotation = 16 + 16*0.5 = 24 deg.
+        let ctx1 = SpecialModelContext::new(mod_api::ItemDisplayContext::Gui, Some(1), 0.5, None);
+        let state1 = renderer.extract_argument(&host, &stack, &ctx1);
+        assert_eq!(state1.rotation, 24.0);
+
+        let mut sink = RecordingSubmission::default();
+        renderer
+            .submit(&state1, &ctx1, &mut SpecialModelCollector::new(&mut sink))
+            .unwrap();
+        assert_eq!(sink.submissions.len(), 2);
+        assert_eq!(sink.submissions[0].0, WIND_GENERATOR_BLOCK_MODEL);
+        assert_eq!(sink.submissions[0].1, None);
+        assert_eq!(sink.submissions[0].2, SpecialModelRenderType::Baked);
+        assert_eq!(sink.submissions[1].0, model::WIND_GENERATOR_BLADES);
+        assert_eq!(
+            sink.submissions[1].1,
+            Some(wind::item_blade_pose_matrix(&state1))
+        );
+        assert_eq!(sink.submissions[1].2, SpecialModelRenderType::ItemCutout);
+
+        // 2. Paused on tick 2: angle stays at 16, no partial-tick advance.
+        host.client_paused = true;
+        let ctx2 = SpecialModelContext::new(mod_api::ItemDisplayContext::Gui, Some(2), 0.5, None);
+        assert_eq!(
+            renderer.extract_argument(&host, &stack, &ctx2).rotation,
+            16.0
+        );
+        host.client_paused = false;
+
+        // 3. Tick-frozen (`/tick freeze`) on tick 3: angle stays at 16.
+        host.client_tick_rate = Some(mod_api::ClientTickRate {
+            tick_rate: 20.0,
+            frozen: true,
+            frozen_ticks_to_run: 0,
+        });
+        let ctx3 = SpecialModelContext::new(mod_api::ItemDisplayContext::Gui, Some(3), 0.5, None);
+        assert_eq!(
+            renderer.extract_argument(&host, &stack, &ctx3).rotation,
+            16.0
+        );
+        host.client_tick_rate = None;
+
+        // 4. Dimension carrying `c:no_wind`: angle stays at 16.
+        host.registry_entry_tags
+            .entry("minecraft:dimension_type".to_owned())
+            .or_default()
+            .insert(
+                "minecraft:overworld".to_owned(),
+                HashSet::from(["c:no_wind".to_owned()]),
+            );
+        let ctx4 = SpecialModelContext::new(mod_api::ItemDisplayContext::Gui, Some(4), 0.5, None);
+        assert_eq!(
+            renderer.extract_argument(&host, &stack, &ctx4).rotation,
+            16.0
+        );
     }
 }

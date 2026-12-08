@@ -36,11 +36,12 @@ REQUIRED_MODEL_ASSETS = (
     "mekanism:render/flame.png",
     "mekanism:render/energy_effect.png",
     "mekanism:render/sps_orbit_effect.png",
-    # Generators render texture & reactor/turbine item models
+    # Generators render texture & reactor/turbine/wind generator item models
     "mekanismgenerators:render/turbine.png",
     "mekanismgenerators:items/fission_reactor_casing.json",
     "mekanismgenerators:items/fusion_reactor_controller.json",
     "mekanismgenerators:items/turbine_rotor.json",
+    "mekanismgenerators:items/wind_generator.json",
     # Tools shield atlas & models
     "mekanismtools:items/bronze_shield.json",
     "mekanismtools:items/refined_glowstone_shield.json",
@@ -74,7 +75,7 @@ FUSION_CORE_COUNT = 3
 TURBINE_BASE_SPEED = 512.0
 FLAME_LIFESPAN_TICKS = 80
 EXPECTED_WITHHELD_DYNAMIC_BLOCKSTATES = 30
-EXPECTED_WITHHELD_GENERATORS_ITEMS = 1
+EXPECTED_WITHHELD_GENERATORS_ITEMS = 0
 EXPECTED_ROBIT_SKIN_JSONS = 13
 
 

@@ -25,6 +25,13 @@ use mod_api::{BlockEntityDrawContext, Direction};
 
 use crate::model::GeneratorsModelCache;
 
+/// `GeneratorsBlocks.WIND_GENERATOR` block model id (`RenderWindGeneratorItem.java:65-66`).
+pub const WIND_GENERATOR_BLOCK_MODEL: &str = "mekanismgenerators:block/wind_generator";
+
+/// `GeneratorsClientRegistration.registerSpecialRenderer` id
+/// (`assets/mekanismgenerators/items/wind_generator.json:6`).
+pub const WIND_GENERATOR_SPECIAL_ID: &str = "mekanismgenerators:wind_generator_model";
+
 /// `RenderWindGenerator.BLADE_OFFSET`: where the blades sit, in blocks from the block's corner.
 pub const BLADE_OFFSET: [f32; 3] = [0.5, 4.5, 0.5];
 
@@ -212,6 +219,15 @@ impl ItemState {
     pub fn blade_degrees(&self) -> f32 {
         self.rotation % 360.0
     }
+}
+
+/// Row-major 3×4 affine matrix placing the item's blades at [`BLADE_OFFSET`] and rotating them
+/// about `+Z` by `state.blade_degrees()` (`RenderWindGeneratorItem.java:88-90`,
+/// `SpecialModelCollector::with_pose`).
+pub fn item_blade_pose_matrix(state: &ItemState) -> [f32; 12] {
+    let (sin, cos) = state.blade_degrees().to_radians().sin_cos();
+    let [tx, ty, tz] = BLADE_OFFSET;
+    [cos, -sin, 0.0, tx, sin, cos, 0.0, ty, 0.0, 0.0, 1.0, tz]
 }
 
 /// Poses `draw` for the item's blades and draws them

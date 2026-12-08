@@ -680,3 +680,28 @@ fn the_plan_names_every_generator_renderer_and_screen() {
         "RenderBioGenerator"
     );
 }
+
+#[test]
+fn wind_generator_item_blade_pose_matrix_translates_and_rotates_about_z() {
+    use crate::render::wind::{BLADE_OFFSET, ItemState, item_blade_pose_matrix};
+
+    // Zero degrees: pure translation to BLADE_OFFSET (0.5, 4.5, 0.5).
+    let m0 = item_blade_pose_matrix(&ItemState { rotation: 0.0 });
+    assert!((m0[0] - 1.0).abs() < 1e-6);
+    assert!(m0[1].abs() < 1e-6);
+    assert!((m0[3] - BLADE_OFFSET[0]).abs() < 1e-6);
+    assert!(m0[4].abs() < 1e-6);
+    assert!((m0[5] - 1.0).abs() < 1e-6);
+    assert!((m0[7] - BLADE_OFFSET[1]).abs() < 1e-6);
+    assert!((m0[10] - 1.0).abs() < 1e-6);
+    assert!((m0[11] - BLADE_OFFSET[2]).abs() < 1e-6);
+
+    // 90 degrees about +Z maps (1, 0, 0) -> (0, 1, 0) + BLADE_OFFSET = (0.5, 5.5, 0.5).
+    let m90 = item_blade_pose_matrix(&ItemState { rotation: 90.0 });
+    let x = m90[0] * 1.0 + m90[3];
+    let y = m90[4] * 1.0 + m90[7];
+    let z = m90[8] * 1.0 + m90[11];
+    assert!((x - 0.5).abs() < 1e-6);
+    assert!((y - 5.5).abs() < 1e-6);
+    assert!((z - 0.5).abs() < 1e-6);
+}

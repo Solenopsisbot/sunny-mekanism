@@ -846,8 +846,8 @@ class OfflineP68CoverageTest(_CarryFixture):
             "variants": {"": {"model": "mekanism:block/missing_model"}},
         })
 
-        # 3. Item models: all P54 + P34 registered renderers/types/tints/properties admitted;
-        #    unregistered `neoforge:trimmed_armor`, `mekanismgenerators:wind_generator_model`,
+        # 3. Item models: all registered renderers/types/tints/properties admitted;
+        #    unregistered `neoforge:trimmed_armor`, unregistered special renderer,
         #    unregistered tint/properties, and missing model ref withheld (never warned-and-shipped).
         for m in ("item/basic_energy_cube", "item/basic_fluid_tank", "item/robit_transforms",
                   "block/qio_drive_array", "item/upgrade", "item/mekasuit_helmet",
@@ -903,14 +903,18 @@ class OfflineP68CoverageTest(_CarryFixture):
             "model": {"type": "minecraft:special", "base": "mekanismtools:item/bronze_shield",
                       "model": {"type": "mekanismtools:shield", "texture": "mekanismtools:bronze"}},
         })
+        self.write(gen_gen, "assets/mekanismgenerators/items/wind_generator.json", {
+            "model": {"type": "minecraft:special", "base": "mekanismgenerators:item/wind_generator",
+                      "model": {"type": "mekanismgenerators:wind_generator_model"}},
+        })
         # Withheld item models:
         self.write(tools_gen, "assets/mekanismtools/items/bronze_helmet.json", {
             "model": {"type": "neoforge:trimmed_armor",
                       "base_model": {"type": "minecraft:model", "model": "mekanismtools:item/bronze_helmet"}},
         })
-        self.write(gen_gen, "assets/mekanismgenerators/items/wind_generator.json", {
+        self.write(gen_gen, "assets/mekanismgenerators/items/unknown_special.json", {
             "model": {"type": "minecraft:special", "base": "mekanismgenerators:item/wind_generator",
-                      "model": {"type": "mekanismgenerators:wind_generator_model"}},
+                      "model": {"type": "addon:unknown_special"}},
         })
         self.write(self.core, "assets/mekanism/items/bad_cond_prop.json", {
             "model": {"type": "minecraft:condition", "property": "addon:flag",
@@ -949,6 +953,7 @@ class OfflineP68CoverageTest(_CarryFixture):
             "assets/mekanism/items/crafting_formula.json",
             "assets/mekanism/items/geiger_counter.json",
             "assets/mekanismtools/items/bronze_shield.json",
+            "assets/mekanismgenerators/items/wind_generator.json",
         ):
             self.assertEqual(rows[admitted]["status"], "assets", rows[admitted])
             self.assertEqual(rows[admitted]["warnings"], [], rows[admitted])
@@ -963,7 +968,7 @@ class OfflineP68CoverageTest(_CarryFixture):
             ("assets/mekanism/blockstates/qio_drive_array.json", "mekanism:qio_drive"),
             ("assets/mekanism/blockstates/broken_ref.json", "unresolved model reference"),
             ("assets/mekanismtools/items/bronze_helmet.json", "neoforge:trimmed_armor"),
-            ("assets/mekanismgenerators/items/wind_generator.json", "mekanismgenerators:wind_generator_model"),
+            ("assets/mekanismgenerators/items/unknown_special.json", "addon:unknown_special"),
             ("assets/mekanism/items/bad_cond_prop.json", "addon:flag"),
             ("assets/mekanism/items/bad_select_prop.json", "addon:mode"),
             ("assets/mekanism/items/bad_range_prop.json", "addon:charge"),
