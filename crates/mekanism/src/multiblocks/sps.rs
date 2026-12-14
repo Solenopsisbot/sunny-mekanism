@@ -453,18 +453,18 @@ impl SpsPortEnergyHandler {
 }
 
 impl EnergyHandler for SpsPortEnergyHandler {
-    fn amount(&self, host: &mut dyn ServerHost) -> u64 {
+    fn amount(&self, host: &mut dyn ServerHost) -> i64 {
         if !self.is_live(host) {
             return 0;
         }
-        self.port_state.energy.amount_as_long().max(0) as u64
+        self.port_state.energy.amount_as_long()
     }
 
-    fn capacity(&self, host: &mut dyn ServerHost) -> u64 {
+    fn capacity(&self, host: &mut dyn ServerHost) -> i64 {
         if !self.is_live(host) {
             return 0;
         }
-        self.port_state.energy.capacity_as_long().max(0) as u64
+        self.port_state.energy.capacity_as_long()
     }
 
     fn insert(
@@ -553,13 +553,11 @@ impl ResourceHandler<ChemicalResource> for SpsPortChemicalHandler {
         tanks.get(index)?.resource()
     }
 
-    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> u64 {
+    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> i64 {
         let Some(tanks) = self.live_tanks(host) else {
             return 0;
         };
-        tanks
-            .get(index)
-            .map_or(0, |tank| tank.amount_as_long().max(0) as u64)
+        tanks.get(index).map_or(0, |tank| tank.amount_as_long())
     }
 
     fn capacity(
@@ -567,13 +565,13 @@ impl ResourceHandler<ChemicalResource> for SpsPortChemicalHandler {
         host: &mut dyn ServerHost,
         index: usize,
         resource: Option<&ChemicalResource>,
-    ) -> u64 {
+    ) -> i64 {
         let Some(tanks) = self.live_tanks(host) else {
             return 0;
         };
-        tanks.get(index).map_or(0, |tank| {
-            tank.capacity_as_long(host, resource).max(0) as u64
-        })
+        tanks
+            .get(index)
+            .map_or(0, |tank| tank.capacity_as_long(host, resource))
     }
 
     fn is_valid(
@@ -1395,9 +1393,9 @@ mod tests {
         fn resource(&self, _: &mut dyn ServerHost, index: usize) -> Option<ChemicalResource> {
             (index == 0).then(|| self.0.resource()).flatten()
         }
-        fn amount(&self, _: &mut dyn ServerHost, index: usize) -> u64 {
+        fn amount(&self, _: &mut dyn ServerHost, index: usize) -> i64 {
             if index == 0 {
-                self.0.amount_as_long().max(0) as u64
+                self.0.amount_as_long()
             } else {
                 0
             }
@@ -1407,9 +1405,9 @@ mod tests {
             host: &mut dyn ServerHost,
             index: usize,
             resource: Option<&ChemicalResource>,
-        ) -> u64 {
+        ) -> i64 {
             if index == 0 {
-                self.0.capacity_as_long(host, resource).max(0) as u64
+                self.0.capacity_as_long(host, resource)
             } else {
                 0
             }

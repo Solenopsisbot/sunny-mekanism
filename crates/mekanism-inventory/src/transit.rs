@@ -742,8 +742,8 @@ mod tests {
             self.slots.slots.lock().unwrap()[index].0.clone()
         }
 
-        fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> u64 {
-            u64::from(self.slots.slots.lock().unwrap()[index].1)
+        fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> i64 {
+            i64::from(self.slots.slots.lock().unwrap()[index].1)
         }
 
         fn capacity(
@@ -751,7 +751,7 @@ mod tests {
             _host: &mut dyn ServerHost,
             _index: usize,
             _resource: Option<&ItemResource>,
-        ) -> u64 {
+        ) -> i64 {
             64
         }
 

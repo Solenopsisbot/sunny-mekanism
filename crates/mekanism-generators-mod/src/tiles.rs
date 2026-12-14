@@ -1063,9 +1063,9 @@ impl ResourceHandler<ItemResource> for GeneratorItems {
         self.stack(host, index).as_ref().map(ItemResource::of)
     }
 
-    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> u64 {
+    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> i64 {
         self.stack(host, index)
-            .map_or(0, |stack| u64::from(stack.count()))
+            .map_or(0, |stack| i64::from(stack.count()))
     }
 
     fn capacity(
@@ -1073,7 +1073,7 @@ impl ResourceHandler<ItemResource> for GeneratorItems {
         host: &mut dyn ServerHost,
         index: usize,
         resource: Option<&ItemResource>,
-    ) -> u64 {
+    ) -> i64 {
         let Some(face) = self.projected(host) else {
             return 0;
         };
@@ -1081,8 +1081,8 @@ impl ResourceHandler<ItemResource> for GeneratorItems {
             return 0;
         }
         match resource {
-            Some(resource) => max_stack_limit(&*host, resource).map_or(0, u64::from),
-            None => u64::from(slots::SLOT_STACK_SIZE),
+            Some(resource) => max_stack_limit(&*host, resource).map_or(0, i64::from),
+            None => i64::from(slots::SLOT_STACK_SIZE),
         }
     }
 

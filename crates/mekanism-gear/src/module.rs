@@ -775,7 +775,7 @@ impl AnyModule for Module {
             return true;
         }
         energy_handler(host, item_place)
-            .is_some_and(|handler| handler.amount(host) >= u64::from(energy))
+            .is_some_and(|handler| handler.amount(host) >= i64::from(energy))
     }
 
     fn has_enough_energy_for(

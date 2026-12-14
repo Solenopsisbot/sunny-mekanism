@@ -1306,14 +1306,14 @@ fn standalone_dump_tank(
                     let drain_result = host.transaction(|host, tx| -> Result<(), String> {
                         let mut remaining = stored;
                         while remaining > 0 {
-                            let step = remaining.min(i32::MAX as u64) as u32;
+                            let step = remaining.min(i64::from(i32::MAX)) as u32;
                             let extracted = handler
                                 .extract_at(host, tx, 0, &resource, step)
                                 .map_err(|error| format!("standalone fluid dump: {error:?}"))?;
                             if extracted == 0 {
                                 break;
                             }
-                            remaining = remaining.saturating_sub(u64::from(extracted));
+                            remaining = remaining.saturating_sub(i64::from(extracted));
                         }
                         Ok(())
                     });
@@ -1338,24 +1338,23 @@ fn standalone_dump_tank(
             let dumped = if let Some(resource) = handler.resource(host, 0) {
                 let stored = handler.amount(host, 0);
                 if stored > 0 {
-                    match host.transaction(|host, tx| -> Result<u64, String> {
-                        let mut total = 0u64;
+                    match host.transaction(|host, tx| -> Result<i64, String> {
+                        let mut total = 0i64;
                         let mut remaining = stored;
                         while remaining > 0 {
-                            let step = remaining.min(i32::MAX as u64) as u32;
+                            let step = remaining.min(i64::from(i32::MAX)) as u32;
                             let extracted = handler
                                 .extract_at(host, tx, 0, &resource, step)
                                 .map_err(|error| format!("standalone chemical dump: {error:?}"))?;
                             if extracted == 0 {
                                 break;
                             }
-                            total = total.saturating_add(u64::from(extracted));
-                            remaining = remaining.saturating_sub(u64::from(extracted));
+                            total = total.saturating_add(i64::from(extracted));
+                            remaining = remaining.saturating_sub(i64::from(extracted));
                         }
                         Ok(total)
                     }) {
-                        Ok(total) if total > 0 => {
-                            let amount = i64::try_from(total).unwrap_or(i64::MAX);
+                        Ok(amount) if amount > 0 => {
                             match mekanism_api::resource::LargeResourceStack::of(resource, amount) {
                                 Ok(stack) => Some(stack),
                                 Err(error) => {
@@ -1723,7 +1722,7 @@ impl ResourceHandler<ItemResource> for MainInventory {
         self.handler(host)?.resource(host, index)
     }
 
-    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> u64 {
+    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> i64 {
         self.handler(host)
             .map_or(0, |handler| handler.amount(host, index))
     }
@@ -1733,7 +1732,7 @@ impl ResourceHandler<ItemResource> for MainInventory {
         host: &mut dyn ServerHost,
         index: usize,
         resource: Option<&ItemResource>,
-    ) -> u64 {
+    ) -> i64 {
         self.handler(host)
             .map_or(0, |handler| handler.capacity(host, index, resource))
     }
@@ -2126,8 +2125,8 @@ mod tests {
             self.slots.slots.lock().unwrap()[index].0.clone()
         }
 
-        fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> u64 {
-            u64::from(self.slots.slots.lock().unwrap()[index].1)
+        fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> i64 {
+            i64::from(self.slots.slots.lock().unwrap()[index].1)
         }
 
         fn capacity(
@@ -2135,8 +2134,8 @@ mod tests {
             _host: &mut dyn ServerHost,
             index: usize,
             _resource: Option<&ItemResource>,
-        ) -> u64 {
-            u64::from(self.slots.slots.lock().unwrap()[index].2)
+        ) -> i64 {
+            i64::from(self.slots.slots.lock().unwrap()[index].2)
         }
 
         fn insert_at(
@@ -3777,8 +3776,8 @@ mod tests {
                         }
                         .resource(host)
                     }
-                    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> u64 {
-                        u64::from(
+                    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> i64 {
+                        i64::from(
                             ItemPlace::PlayerSlot {
                                 player: self.0,
                                 slot: index as i32,
@@ -3791,7 +3790,7 @@ mod tests {
                         _: &mut dyn ServerHost,
                         _: usize,
                         _: Option<&ItemResource>,
-                    ) -> u64 {
+                    ) -> i64 {
                         64
                     }
                     fn is_valid(&self, _: &mut dyn ServerHost, _: usize, _: &ItemResource) -> bool {

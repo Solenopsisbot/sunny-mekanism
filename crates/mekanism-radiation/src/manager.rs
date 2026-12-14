@@ -819,11 +819,7 @@ impl RadiationManager for RadiationManagerImpl {
             let Some(chemical) = chemical_handler.resource(host, tank) else {
                 continue;
             };
-            let raw = chemical_handler.amount(host, tank);
-            let Ok(amount) = i64::try_from(raw) else {
-                log::error!("tank {tank} amount {raw} exceeds the chemical long range");
-                continue;
-            };
+            let amount = chemical_handler.amount(host, tank);
             if self.dump_radiation_chemical(host, level, pos, &chemical, amount) {
                 clearer.clear(host, chemical_handler, tank, tx);
             }

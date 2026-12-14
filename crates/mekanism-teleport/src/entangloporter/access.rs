@@ -215,13 +215,13 @@ impl Face {
 }
 
 impl EnergyHandler for Face {
-    fn amount(&self, host: &mut dyn ServerHost) -> u64 {
+    fn amount(&self, host: &mut dyn ServerHost) -> i64 {
         self.current(host, TransmissionType::Energy)
-            .map_or(0, |_| self.storage.energy.amount_as_long() as u64)
+            .map_or(0, |_| self.storage.energy.amount_as_long())
     }
-    fn capacity(&self, host: &mut dyn ServerHost) -> u64 {
+    fn capacity(&self, host: &mut dyn ServerHost) -> i64 {
         self.current(host, TransmissionType::Energy)
-            .map_or(0, |_| self.storage.energy.capacity_as_long() as u64)
+            .map_or(0, |_| self.storage.energy.capacity_as_long())
     }
     fn insert(
         &self,
@@ -344,12 +344,11 @@ impl<R: Clone + PartialEq + Send + Sync + 'static> ResourceHandler<R> for Resour
     fn resource(&self, host: &mut dyn ServerHost, i: usize) -> Option<R> {
         self.get(host, i)?.resource()
     }
-    fn amount(&self, host: &mut dyn ServerHost, i: usize) -> u64 {
-        self.get(host, i).map_or(0, |c| c.amount_as_long() as u64)
+    fn amount(&self, host: &mut dyn ServerHost, i: usize) -> i64 {
+        self.get(host, i).map_or(0, |c| c.amount_as_long())
     }
-    fn capacity(&self, host: &mut dyn ServerHost, i: usize, r: Option<&R>) -> u64 {
-        self.get(host, i)
-            .map_or(0, |c| c.capacity_as_long(host, r) as u64)
+    fn capacity(&self, host: &mut dyn ServerHost, i: usize, r: Option<&R>) -> i64 {
+        self.get(host, i).map_or(0, |c| c.capacity_as_long(host, r))
     }
     fn is_valid(&self, host: &mut dyn ServerHost, i: usize, r: &R) -> bool {
         self.get(host, i).is_some_and(|c| c.is_valid(host, r))

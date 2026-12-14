@@ -44,12 +44,12 @@ impl EnergyDisplay {
         host: &mut dyn ServerHost,
         handler: &dyn EnergyHandler,
         full_energy_display: bool,
-    ) -> Result<Self, std::num::TryFromIntError> {
-        Ok(Self::of_with_max(
-            i64::try_from(handler.amount(host))?,
-            i64::try_from(handler.capacity(host))?,
+    ) -> Self {
+        Self::of_with_max(
+            handler.amount(host),
+            handler.capacity(host),
             full_energy_display,
-        ))
+        )
     }
 
     pub const fn energy(self) -> i64 {

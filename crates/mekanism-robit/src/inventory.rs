@@ -310,10 +310,10 @@ impl RobitItems {
         if stack.resource().is_some_and(|r| r != resource) {
             return Ok(0);
         }
-        let moved = u64::from(amount).min(
-            self.capacity(host, index, Some(resource))
-                .saturating_sub(stack.amount() as u64),
-        ) as u32;
+        let moved = self
+            .capacity(host, index, Some(resource))
+            .saturating_sub(stack.amount())
+            .clamp(0, i64::from(amount)) as u32;
         Ok(
             if moved > 0 && self.write(host, index, resource, stack.amount() + i64::from(moved)) {
                 moved
@@ -396,19 +396,19 @@ impl ResourceHandler<ItemResource> for RobitItems {
     fn resource(&self, host: &mut dyn ServerHost, index: usize) -> Option<ItemResource> {
         self.stack(host, index)?.into_resource()
     }
-    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> u64 {
-        self.stack(host, index).map_or(0, |s| s.amount() as u64)
+    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> i64 {
+        self.stack(host, index).map_or(0, |s| s.amount())
     }
     fn capacity(
         &self,
         host: &mut dyn ServerHost,
         index: usize,
         item: Option<&ItemResource>,
-    ) -> u64 {
+    ) -> i64 {
         if RobitSlotLayout::kind(index).is_none() {
             return 0;
         }
-        u64::from(item.map_or(MAX_STACK_SIZE, |r| {
+        i64::from(item.map_or(MAX_STACK_SIZE, |r| {
             match r.component(
                 &mod_api::ComponentId::new("minecraft:max_stack_size").expect("stack size id"),
             ) {
@@ -452,10 +452,10 @@ impl ResourceHandler<ItemResource> for RobitItems {
         if stack.resource().is_some_and(|r| r != resource) {
             return Ok(0);
         }
-        let moved = u64::from(amount).min(
-            self.capacity(host, index, Some(resource))
-                .saturating_sub(stack.amount() as u64),
-        ) as u32;
+        let moved = self
+            .capacity(host, index, Some(resource))
+            .saturating_sub(stack.amount())
+            .clamp(0, i64::from(amount)) as u32;
         Ok(
             if moved > 0 && self.write(host, index, resource, stack.amount() + i64::from(moved)) {
                 moved

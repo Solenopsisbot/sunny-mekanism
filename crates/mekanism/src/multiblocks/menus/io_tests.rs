@@ -89,9 +89,9 @@ impl ResourceHandler<ChemicalResource> for ChemicalSinkHandler {
     fn resource(&self, _: &mut dyn ServerHost, index: usize) -> Option<ChemicalResource> {
         (index == 0).then(|| self.0.resource()).flatten()
     }
-    fn amount(&self, _: &mut dyn ServerHost, index: usize) -> u64 {
+    fn amount(&self, _: &mut dyn ServerHost, index: usize) -> i64 {
         if index == 0 {
-            self.0.amount_as_long().max(0) as u64
+            self.0.amount_as_long()
         } else {
             0
         }
@@ -101,9 +101,9 @@ impl ResourceHandler<ChemicalResource> for ChemicalSinkHandler {
         host: &mut dyn ServerHost,
         index: usize,
         resource: Option<&ChemicalResource>,
-    ) -> u64 {
+    ) -> i64 {
         if index == 0 {
-            self.0.capacity_as_long(host, resource).max(0) as u64
+            self.0.capacity_as_long(host, resource)
         } else {
             0
         }

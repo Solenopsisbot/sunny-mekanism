@@ -1595,12 +1595,12 @@ impl TransmitterEnergyHandler {
 }
 
 impl EnergyHandler for TransmitterEnergyHandler {
-    fn amount(&self, _host: &mut dyn ServerHost) -> u64 {
-        buffered_view(self.endpoint()).map_or(0, |view| view.amount.max(0) as u64)
+    fn amount(&self, _host: &mut dyn ServerHost) -> i64 {
+        buffered_view(self.endpoint()).map_or(0, |view| view.amount)
     }
 
-    fn capacity(&self, _host: &mut dyn ServerHost) -> u64 {
-        buffered_view(self.endpoint()).map_or(0, |view| view.capacity.max(0) as u64)
+    fn capacity(&self, _host: &mut dyn ServerHost) -> i64 {
+        buffered_view(self.endpoint()).map_or(0, |view| view.capacity)
     }
 
     fn insert(
@@ -1663,11 +1663,11 @@ impl ResourceHandler<FluidResource> for TransmitterFluidHandler {
             .flatten()
     }
 
-    fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> u64 {
+    fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> i64 {
         if index != 0 {
             return 0;
         }
-        buffered_view(self.endpoint()).map_or(0, |view| view.amount.max(0) as u64)
+        buffered_view(self.endpoint()).map_or(0, |view| view.amount)
     }
 
     fn capacity(
@@ -1675,11 +1675,11 @@ impl ResourceHandler<FluidResource> for TransmitterFluidHandler {
         _host: &mut dyn ServerHost,
         index: usize,
         _resource: Option<&FluidResource>,
-    ) -> u64 {
+    ) -> i64 {
         if index != 0 {
             return 0;
         }
-        buffered_view(self.endpoint()).map_or(0, |view| view.capacity.max(0) as u64)
+        buffered_view(self.endpoint()).map_or(0, |view| view.capacity)
     }
 
     fn insert_at(
@@ -1756,11 +1756,11 @@ impl ResourceHandler<ChemicalResource> for TransmitterChemicalHandler {
             .flatten()
     }
 
-    fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> u64 {
+    fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> i64 {
         if index != 0 {
             return 0;
         }
-        buffered_view(self.endpoint()).map_or(0, |view| view.amount.max(0) as u64)
+        buffered_view(self.endpoint()).map_or(0, |view| view.amount)
     }
 
     fn capacity(
@@ -1768,11 +1768,11 @@ impl ResourceHandler<ChemicalResource> for TransmitterChemicalHandler {
         _host: &mut dyn ServerHost,
         index: usize,
         _resource: Option<&ChemicalResource>,
-    ) -> u64 {
+    ) -> i64 {
         if index != 0 {
             return 0;
         }
-        buffered_view(self.endpoint()).map_or(0, |view| view.capacity.max(0) as u64)
+        buffered_view(self.endpoint()).map_or(0, |view| view.capacity)
     }
 
     fn insert_at(
@@ -2458,8 +2458,8 @@ mod tests {
     #[derive(Clone)]
     struct TestResourceSlot<R> {
         res: Option<R>,
-        amount: u64,
-        capacity: u64,
+        amount: i64,
+        capacity: i64,
         extractable: bool,
     }
 
@@ -2468,7 +2468,7 @@ mod tests {
     }
 
     impl<R: Clone + PartialEq + 'static> TestResourceTank<R> {
-        fn single(res: Option<R>, amount: u64, capacity: u64) -> Arc<Self> {
+        fn single(res: Option<R>, amount: i64, capacity: i64) -> Arc<Self> {
             Arc::new(Self {
                 slots: Mutex::new(vec![TestResourceSlot {
                     res,
@@ -2485,7 +2485,7 @@ mod tests {
             })
         }
 
-        fn amount_at(&self, index: usize) -> u64 {
+        fn amount_at(&self, index: usize) -> i64 {
             self.slots.lock().unwrap()[index].amount
         }
 
@@ -2522,7 +2522,7 @@ mod tests {
             (slot.amount > 0).then(|| slot.res.clone()).flatten()
         }
 
-        fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> u64 {
+        fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> i64 {
             self.0
                 .slots
                 .lock()
@@ -2531,7 +2531,7 @@ mod tests {
                 .map_or(0, |slot| slot.amount)
         }
 
-        fn capacity(&self, _host: &mut dyn ServerHost, index: usize, _resource: Option<&R>) -> u64 {
+        fn capacity(&self, _host: &mut dyn ServerHost, index: usize, _resource: Option<&R>) -> i64 {
             self.0
                 .slots
                 .lock()
@@ -2565,7 +2565,7 @@ mod tests {
                 return Ok(0);
             }
             let room = slot.capacity.saturating_sub(slot.amount);
-            let moved = u64::from(amount).min(room);
+            let moved = room.clamp(0, i64::from(amount));
             if moved > 0 {
                 slot.amount += moved;
                 slot.res = Some(resource.clone());
@@ -2597,7 +2597,7 @@ mod tests {
             if !slot.extractable || slot.amount == 0 || slot.res.as_ref() != Some(resource) {
                 return Ok(0);
             }
-            let moved = u64::from(amount).min(slot.amount);
+            let moved = i64::from(amount).min(slot.amount);
             slot.amount -= moved;
             if slot.amount == 0 {
                 slot.res = None;
@@ -3313,7 +3313,7 @@ mod tests {
             assert_eq!(remaining_src, 250, "1_000 - 750 = 250 left in source");
             assert_eq!(stored_net, 756, "6 + 750 = 756 in tube network");
             assert_eq!(
-                remaining_src as i64 + stored_net + dst_tank.amount_at(0) as i64,
+                remaining_src + stored_net + dst_tank.amount_at(0),
                 1_010,
                 "total chemical conserved"
             );

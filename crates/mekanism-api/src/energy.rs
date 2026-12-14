@@ -2,8 +2,7 @@
 
 //! Energy container interface and `mod_api::EnergyHandler` bridge (`mekanism.api.energy`).
 //!
-//! Mekanism stores energy as signed 64-bit integers (`long`) internally while Sunrise's
-//! [`mod_api::EnergyHandler`] exposes lossless `u64` reads.
+//! Mekanism and Sunrise's [`mod_api::EnergyHandler`] use signed 64-bit energy queries.
 
 use crate::AutomationType;
 use crate::preconditions::PreconditionError;
@@ -198,12 +197,12 @@ impl<C> EnergyHandlerAdapter<C> {
 }
 
 impl<C: EnergyContainer> EnergyHandler for EnergyHandlerAdapter<C> {
-    fn amount(&self, _host: &mut dyn ServerHost) -> u64 {
-        crate::resource::handler_amount(self.container.amount_as_long())
+    fn amount(&self, _host: &mut dyn ServerHost) -> i64 {
+        self.container.amount_as_long()
     }
 
-    fn capacity(&self, _host: &mut dyn ServerHost) -> u64 {
-        crate::resource::handler_amount(self.container.capacity_as_long())
+    fn capacity(&self, _host: &mut dyn ServerHost) -> i64 {
+        self.container.capacity_as_long()
     }
 
     fn insert(
@@ -368,9 +367,9 @@ mod tests {
 
         let adapter = EnergyHandlerAdapter::external(Arc::clone(&energy));
         let mut host = FakeHost::new();
-        // Reads are u64 (#7674): the stored long and the whole i64::MAX capacity come through, no u32 clamp.
+        // Reads are i64 (#7674): the stored long and the whole i64::MAX capacity come through, no u32 clamp.
         assert_eq!(adapter.amount(&mut host), 5_000_000_000);
-        assert_eq!(adapter.capacity(&mut host), i64::MAX.unsigned_abs());
+        assert_eq!(adapter.capacity(&mut host), i64::MAX);
 
         host.transaction(|host, tx| -> Result<(), ()> {
             let taken = adapter.extract(host, tx, 1_000).unwrap();

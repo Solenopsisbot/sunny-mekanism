@@ -867,11 +867,11 @@ mod tests {
     struct SharedEnergyHandler(Arc<BasicEnergyContainer>);
 
     impl EnergyHandler for SharedEnergyHandler {
-        fn amount(&self, _host: &mut dyn ServerHost) -> u64 {
-            self.0.amount_as_long().max(0) as u64
+        fn amount(&self, _host: &mut dyn ServerHost) -> i64 {
+            self.0.amount_as_long()
         }
-        fn capacity(&self, _host: &mut dyn ServerHost) -> u64 {
-            self.0.capacity_as_long().max(0) as u64
+        fn capacity(&self, _host: &mut dyn ServerHost) -> i64 {
+            self.0.capacity_as_long()
         }
         fn insert(
             &self,
@@ -910,14 +910,14 @@ mod tests {
     /// Component-backed `ITEM_ENERGY` handler over `ItemPlace::edit` for tests.
     struct ComponentItemEnergy {
         place: ItemPlace,
-        capacity: u64,
+        capacity: i64,
     }
 
     impl ComponentItemEnergy {
-        fn read_stored(&self, host: &mut dyn ServerHost) -> u64 {
+        fn read_stored(&self, host: &mut dyn ServerHost) -> i64 {
             self.place
                 .with_stack(host, |stack| match stack.get(&TestEnergyComp) {
-                    Some(v) if v > 0 => v as u64,
+                    Some(v) if v > 0 => v,
                     _ => 0,
                 })
                 .unwrap_or(0)
@@ -925,10 +925,10 @@ mod tests {
     }
 
     impl EnergyHandler for ComponentItemEnergy {
-        fn amount(&self, host: &mut dyn ServerHost) -> u64 {
+        fn amount(&self, host: &mut dyn ServerHost) -> i64 {
             self.read_stored(host)
         }
-        fn capacity(&self, _host: &mut dyn ServerHost) -> u64 {
+        fn capacity(&self, _host: &mut dyn ServerHost) -> i64 {
             self.capacity
         }
         fn insert(
@@ -941,11 +941,14 @@ mod tests {
                 return Err(TransactionError::InvalidContext);
             }
             let current = self.read_stored(host);
-            let room = self.capacity.saturating_sub(current).min(u64::from(amount)) as u32;
+            let room = self
+                .capacity
+                .saturating_sub(current)
+                .clamp(0, i64::from(amount)) as u32;
             if room == 0 {
                 return Ok(0);
             }
-            let next = (current + u64::from(room)) as i64;
+            let next = current + i64::from(room);
             self.place
                 .edit(host, tx, |editor| {
                     editor
@@ -969,10 +972,10 @@ mod tests {
     struct OveransweringEnergy;
 
     impl EnergyHandler for OveransweringEnergy {
-        fn amount(&self, _host: &mut dyn ServerHost) -> u64 {
+        fn amount(&self, _host: &mut dyn ServerHost) -> i64 {
             0
         }
-        fn capacity(&self, _host: &mut dyn ServerHost) -> u64 {
+        fn capacity(&self, _host: &mut dyn ServerHost) -> i64 {
             10_000
         }
         fn insert(

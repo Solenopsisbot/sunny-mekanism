@@ -501,12 +501,12 @@ impl ResourceHandler<ItemResource> for PersonalStorageItemHandler {
         self.inventory.inner().slots().get(index)?.resource()
     }
 
-    fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> u64 {
+    fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> i64 {
         self.inventory
             .inner()
             .slots()
             .get(index)
-            .map_or(0, |slot| slot.amount_as_long().max(0) as u64)
+            .map_or(0, |slot| slot.amount_as_long())
     }
 
     fn capacity(
@@ -514,10 +514,12 @@ impl ResourceHandler<ItemResource> for PersonalStorageItemHandler {
         host: &mut dyn ServerHost,
         index: usize,
         resource: Option<&ItemResource>,
-    ) -> u64 {
-        self.inventory.inner().slots().get(index).map_or(0, |slot| {
-            slot.capacity_as_long(host as &dyn Host, resource).max(0) as u64
-        })
+    ) -> i64 {
+        self.inventory
+            .inner()
+            .slots()
+            .get(index)
+            .map_or(0, |slot| slot.capacity_as_long(host as &dyn Host, resource))
     }
 
     fn insert_at(

@@ -227,10 +227,10 @@ fn declare(
 
 struct Received(Face, Arc<LastEnergyTracker>);
 impl EnergyHandler for Received {
-    fn amount(&self, host: &mut dyn ServerHost) -> u64 {
+    fn amount(&self, host: &mut dyn ServerHost) -> i64 {
         self.0.amount(host)
     }
-    fn capacity(&self, host: &mut dyn ServerHost) -> u64 {
+    fn capacity(&self, host: &mut dyn ServerHost) -> i64 {
         self.0.capacity(host)
     }
     fn insert(

@@ -937,10 +937,10 @@ mod tests {
                 self.0.get(index).and_then(|slot| slot.resource())
             }
 
-            fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> u64 {
+            fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> i64 {
                 self.0
                     .get(index)
-                    .map_or(0, |slot| slot.amount_as_int().max(0) as u64)
+                    .map_or(0, |slot| i64::from(slot.amount_as_int()))
             }
 
             fn capacity(
@@ -948,10 +948,10 @@ mod tests {
                 host: &mut dyn ServerHost,
                 index: usize,
                 resource: Option<&ItemResource>,
-            ) -> u64 {
+            ) -> i64 {
                 self.0
                     .get(index)
-                    .map_or(0, |slot| slot.capacity_as_int(host, resource).max(0) as u64)
+                    .map_or(0, |slot| i64::from(slot.capacity_as_int(host, resource)))
             }
 
             fn is_valid(

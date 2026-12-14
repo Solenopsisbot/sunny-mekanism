@@ -451,13 +451,11 @@ impl ResourceHandler<FluidResource> for ValveFluidHandler {
         tanks.get(index)?.resource()
     }
 
-    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> u64 {
+    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> i64 {
         let Some(tanks) = self.live_tanks(host) else {
             return 0;
         };
-        tanks
-            .get(index)
-            .map_or(0, |tank| tank.amount_as_long().max(0) as u64)
+        tanks.get(index).map_or(0, |tank| tank.amount_as_long())
     }
 
     fn capacity(
@@ -465,13 +463,13 @@ impl ResourceHandler<FluidResource> for ValveFluidHandler {
         host: &mut dyn ServerHost,
         index: usize,
         resource: Option<&FluidResource>,
-    ) -> u64 {
+    ) -> i64 {
         let Some(tanks) = self.live_tanks(host) else {
             return 0;
         };
-        tanks.get(index).map_or(0, |tank| {
-            tank.capacity_as_long(host, resource).max(0) as u64
-        })
+        tanks
+            .get(index)
+            .map_or(0, |tank| tank.capacity_as_long(host, resource))
     }
 
     fn is_valid(&self, host: &mut dyn ServerHost, index: usize, resource: &FluidResource) -> bool {
@@ -656,12 +654,11 @@ impl ResourceHandler<ChemicalResource> for ValveChemicalHandler {
         self.live_tank(host)?.resource()
     }
 
-    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> u64 {
+    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> i64 {
         if index != 0 {
             return 0;
         }
-        self.live_tank(host)
-            .map_or(0, |tank| tank.amount_as_long().max(0) as u64)
+        self.live_tank(host).map_or(0, |tank| tank.amount_as_long())
     }
 
     fn capacity(
@@ -669,13 +666,12 @@ impl ResourceHandler<ChemicalResource> for ValveChemicalHandler {
         host: &mut dyn ServerHost,
         index: usize,
         resource: Option<&ChemicalResource>,
-    ) -> u64 {
+    ) -> i64 {
         if index != 0 {
             return 0;
         }
-        self.live_tank(host).map_or(0, |tank| {
-            tank.capacity_as_long(host, resource).max(0) as u64
-        })
+        self.live_tank(host)
+            .map_or(0, |tank| tank.capacity_as_long(host, resource))
     }
 
     fn is_valid(
@@ -834,9 +830,9 @@ impl ResourceHandler<FluidResource> for DirectFluidTank {
         (index == 0).then(|| self.0.resource()).flatten()
     }
 
-    fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> u64 {
+    fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> i64 {
         if index == 0 {
-            self.0.amount_as_long().max(0) as u64
+            self.0.amount_as_long()
         } else {
             0
         }
@@ -847,9 +843,9 @@ impl ResourceHandler<FluidResource> for DirectFluidTank {
         host: &mut dyn ServerHost,
         index: usize,
         resource: Option<&FluidResource>,
-    ) -> u64 {
+    ) -> i64 {
         if index == 0 {
-            self.0.capacity_as_long(host, resource).max(0) as u64
+            self.0.capacity_as_long(host, resource)
         } else {
             0
         }
@@ -916,9 +912,9 @@ impl ResourceHandler<ChemicalResource> for DirectChemicalTank {
         (index == 0).then(|| self.0.resource()).flatten()
     }
 
-    fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> u64 {
+    fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> i64 {
         if index == 0 {
-            self.0.amount_as_long().max(0) as u64
+            self.0.amount_as_long()
         } else {
             0
         }
@@ -929,9 +925,9 @@ impl ResourceHandler<ChemicalResource> for DirectChemicalTank {
         host: &mut dyn ServerHost,
         index: usize,
         resource: Option<&ChemicalResource>,
-    ) -> u64 {
+    ) -> i64 {
         if index == 0 {
-            self.0.capacity_as_long(host, resource).max(0) as u64
+            self.0.capacity_as_long(host, resource)
         } else {
             0
         }

@@ -17,7 +17,7 @@ pub fn get_contained_resource<R>(
     host: &mut dyn ServerHost,
     handler: &dyn ResourceHandler<R>,
     mut matches: impl FnMut(&R) -> bool,
-) -> u64 {
+) -> i64 {
     let size = handler.size(host);
     for slot in 0..size {
         if let Some(res) = handler.resource(host, slot)

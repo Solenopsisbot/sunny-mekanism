@@ -447,7 +447,7 @@ fn should_keep_in_input<R: Clone + PartialEq + Send + Sync + 'static>(
                     let Some(stored) = handler.resource(host, index) else {
                         continue;
                     };
-                    let amount = handler.amount(host, index).min(u64::from(u32::MAX)) as u32;
+                    let amount = handler.amount(host, index).clamp(0, i64::from(u32::MAX)) as u32;
                     if amount > 0
                         && matches!(
                             handler.extract_at(host, tx, index, &stored, amount),
@@ -2256,8 +2256,8 @@ mod tests {
             self.slots.lock().unwrap()[index].0.clone()
         }
 
-        fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> u64 {
-            u64::from(self.slots.lock().unwrap()[index].1)
+        fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> i64 {
+            i64::from(self.slots.lock().unwrap()[index].1)
         }
 
         fn capacity(
@@ -2265,12 +2265,12 @@ mod tests {
             _host: &mut dyn ServerHost,
             index: usize,
             resource: Option<&TestRes>,
-        ) -> u64 {
+        ) -> i64 {
             let slots = self.slots.lock().unwrap();
             let (stored, _, capacity) = &slots[index];
             match (stored, resource) {
                 (Some(stored), Some(resource)) if stored != resource => 0,
-                _ => u64::from(*capacity),
+                _ => i64::from(*capacity),
             }
         }
 

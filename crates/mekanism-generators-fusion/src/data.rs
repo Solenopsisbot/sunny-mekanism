@@ -1694,8 +1694,8 @@ mod p50_tests {
     /// insertion predicates over real Sunrise `ITEM_CHEMICALS` capabilities.
     struct FixedItemChemicalHandler {
         resource: Option<ChemicalResource>,
-        amount: u64,
-        capacity: u64,
+        amount: i64,
+        capacity: i64,
     }
 
     impl ResourceHandler<ChemicalResource> for FixedItemChemicalHandler {
@@ -1707,7 +1707,7 @@ mod p50_tests {
             (index == 0).then(|| self.resource.clone()).flatten()
         }
 
-        fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> u64 {
+        fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> i64 {
             if index == 0 { self.amount } else { 0 }
         }
 
@@ -1716,7 +1716,7 @@ mod p50_tests {
             _host: &mut dyn ServerHost,
             index: usize,
             _resource: Option<&ChemicalResource>,
-        ) -> u64 {
+        ) -> i64 {
             if index == 0 { self.capacity } else { 0 }
         }
 
@@ -1757,7 +1757,7 @@ mod p50_tests {
             if index != 0 || self.resource.as_ref() != Some(resource) {
                 return Ok(0);
             }
-            Ok((self.amount.min(u64::from(amount))) as u32)
+            Ok(self.amount.clamp(0, i64::from(amount)) as u32)
         }
 
         fn insert(

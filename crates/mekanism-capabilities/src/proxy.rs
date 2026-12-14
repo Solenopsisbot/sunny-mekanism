@@ -6,7 +6,7 @@
 use crate::holder::Holder;
 use crate::holder::container::ContainerHolder;
 use crate::holder::single::SingleContainerHolder;
-use crate::{nonnegative_i64_to_u64, saturated_i64_to_i32};
+use crate::saturated_i64_to_i32;
 use mekanism_api::AutomationType;
 use mekanism_api::capabilities::Configurable;
 use mekanism_api::energy::{EnergyContainer, EnergyTransferError};
@@ -169,12 +169,12 @@ impl ProxyEnergyHandler {
 }
 
 impl EnergyHandler for ProxyEnergyHandler {
-    fn amount(&self, _host: &mut dyn ServerHost) -> u64 {
-        nonnegative_i64_to_u64(self.amount_as_long())
+    fn amount(&self, _host: &mut dyn ServerHost) -> i64 {
+        self.amount_as_long()
     }
 
-    fn capacity(&self, _host: &mut dyn ServerHost) -> u64 {
-        nonnegative_i64_to_u64(self.capacity_as_long())
+    fn capacity(&self, _host: &mut dyn ServerHost) -> i64 {
+        self.capacity_as_long()
     }
 
     fn insert(
@@ -349,12 +349,12 @@ where
             .and_then(ResourceContainer::resource)
     }
 
-    fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> u64 {
-        nonnegative_i64_to_u64(self.amount_as_long(index))
+    fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> i64 {
+        self.amount_as_long(index)
     }
 
-    fn capacity(&self, host: &mut dyn ServerHost, index: usize, resource: Option<&R>) -> u64 {
-        nonnegative_i64_to_u64(self.capacity_as_long(host, index, resource))
+    fn capacity(&self, host: &mut dyn ServerHost, index: usize, resource: Option<&R>) -> i64 {
+        self.capacity_as_long(host, index, resource)
     }
 
     fn is_valid(&self, host: &mut dyn ServerHost, index: usize, resource: &R) -> bool {
@@ -650,12 +650,12 @@ impl<T> AutomatedEnergyHandler<T> {
 }
 
 impl<T: AutomatedEnergyTarget> EnergyHandler for AutomatedEnergyHandler<T> {
-    fn amount(&self, _host: &mut dyn ServerHost) -> u64 {
-        nonnegative_i64_to_u64(self.target.amount_as_long())
+    fn amount(&self, _host: &mut dyn ServerHost) -> i64 {
+        self.target.amount_as_long()
     }
 
-    fn capacity(&self, _host: &mut dyn ServerHost) -> u64 {
-        nonnegative_i64_to_u64(self.target.capacity_as_long())
+    fn capacity(&self, _host: &mut dyn ServerHost) -> i64 {
+        self.target.capacity_as_long()
     }
 
     fn insert(
@@ -738,16 +738,16 @@ where
         self.handler.container(index)?.resource()
     }
 
-    fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> u64 {
+    fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> i64 {
         self.handler
             .container(index)
-            .map_or(0, |c| nonnegative_i64_to_u64(c.amount_as_long()))
+            .map_or(0, |c| c.amount_as_long())
     }
 
-    fn capacity(&self, host: &mut dyn ServerHost, index: usize, resource: Option<&R>) -> u64 {
-        self.handler.container(index).map_or(0, |c| {
-            nonnegative_i64_to_u64(c.capacity_as_long(host, resource))
-        })
+    fn capacity(&self, host: &mut dyn ServerHost, index: usize, resource: Option<&R>) -> i64 {
+        self.handler
+            .container(index)
+            .map_or(0, |c| c.capacity_as_long(host, resource))
     }
 
     fn is_valid(&self, host: &mut dyn ServerHost, index: usize, resource: &R) -> bool {

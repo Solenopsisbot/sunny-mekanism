@@ -214,10 +214,10 @@ struct Received {
 }
 
 impl EnergyHandler for Received {
-    fn amount(&self, host: &mut dyn ServerHost) -> u64 {
+    fn amount(&self, host: &mut dyn ServerHost) -> i64 {
         self.adapter.amount(host)
     }
-    fn capacity(&self, host: &mut dyn ServerHost) -> u64 {
+    fn capacity(&self, host: &mut dyn ServerHost) -> i64 {
         self.adapter.capacity(host)
     }
     fn insert(

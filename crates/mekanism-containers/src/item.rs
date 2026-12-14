@@ -147,7 +147,7 @@ impl ResourceHandler<ItemResource> for TransporterItemHandler {
         None
     }
 
-    fn amount(&self, _host: &mut dyn ServerHost, _index: usize) -> u64 {
+    fn amount(&self, _host: &mut dyn ServerHost, _index: usize) -> i64 {
         0
     }
 
@@ -156,9 +156,9 @@ impl ResourceHandler<ItemResource> for TransporterItemHandler {
         _host: &mut dyn ServerHost,
         index: usize,
         _resource: Option<&ItemResource>,
-    ) -> u64 {
+    ) -> i64 {
         if index == 0 {
-            u64::from(self.transporter.pull_amount().max(0).unsigned_abs())
+            i64::from(self.transporter.pull_amount().max(0))
         } else {
             0
         }

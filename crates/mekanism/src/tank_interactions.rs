@@ -348,11 +348,11 @@ impl ResourceHandler<FluidResource> for TankItemFluidHandler {
         self.tank.tank().as_stack(host).into_resource()
     }
 
-    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> u64 {
+    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> i64 {
         if index != 0 {
             return 0;
         }
-        self.tank.tank().as_stack(host).amount().max(0) as u64
+        self.tank.tank().as_stack(host).amount()
     }
 
     fn capacity(
@@ -360,15 +360,11 @@ impl ResourceHandler<FluidResource> for TankItemFluidHandler {
         host: &mut dyn ServerHost,
         index: usize,
         resource: Option<&FluidResource>,
-    ) -> u64 {
+    ) -> i64 {
         if index != 0 {
             return 0;
         }
-        self.tank
-            .tank()
-            .inner()
-            .capacity_as_long(&*host, resource)
-            .max(0) as u64
+        self.tank.tank().inner().capacity_as_long(&*host, resource)
     }
 
     /// Java's `AutomatedResourceHandler.manual` wraps the item handler's moves, which is the
@@ -529,7 +525,7 @@ mod tests {
 
     /// The held item's `mekanism:fluids` as its own container, as the cauldron interaction reads
     /// it.
-    fn tank_of(host: &mut TestHost) -> Option<(FluidResource, u64)> {
+    fn tank_of(host: &mut TestHost) -> Option<(FluidResource, i64)> {
         let place = ItemPlace::PlayerHand {
             player: PLAYER,
             hand: Hand::Main,
@@ -582,7 +578,7 @@ mod tests {
             assert_eq!(interact(&mut host, pos, &stack), CauldronDecision::Success);
             let (resource, amount) = tank_of(&mut host).expect("the item holds water");
             assert_eq!(resource.fluid().key(), Some(water));
-            assert_eq!(amount, u64::from(BUCKET_VOLUME));
+            assert_eq!(amount, i64::from(BUCKET_VOLUME));
             assert_eq!(cauldron_amount(&host, pos), 0, "the cauldron is empty");
             // `player.awardStat(Stats.USE_CAULDRON)` and `Stats.ITEM_USED.get(usedItem)`
             // (`ItemBlockFluidTank.java:344-345`), awarded once the move committed. The bucket's

@@ -21,19 +21,6 @@ pub(crate) fn saturated_i64_to_i32(value: i64) -> i32 {
     value.clamp(0, i64::from(i32::MAX)) as i32
 }
 
-/// Bridges the non-negative Java long amount of a storage handler to Sunrise's unsigned read.
-pub fn handler_amount(value: i64) -> u64 {
-    match u64::try_from(value) {
-        Ok(value) => value,
-        Err(error) => {
-            log::error!(
-                "Storage handler returned a negative amount or capacity ({value}): {error}"
-            );
-            0
-        }
-    }
-}
-
 /// Error constructing or growing a [`LargeResourceStack`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LargeStackError {
@@ -1051,16 +1038,16 @@ where
         self.handler.container(index)?.resource()
     }
 
-    fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> u64 {
+    fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> i64 {
         self.handler
             .container(index)
-            .map_or(0, |c| crate::resource::handler_amount(c.amount_as_long()))
+            .map_or(0, |c| c.amount_as_long())
     }
 
-    fn capacity(&self, host: &mut dyn ServerHost, index: usize, resource: Option<&R>) -> u64 {
-        self.handler.container(index).map_or(0, |c| {
-            crate::resource::handler_amount(c.capacity_as_long(host, resource))
-        })
+    fn capacity(&self, host: &mut dyn ServerHost, index: usize, resource: Option<&R>) -> i64 {
+        self.handler
+            .container(index)
+            .map_or(0, |c| c.capacity_as_long(host, resource))
     }
 
     fn is_valid(&self, host: &mut dyn ServerHost, index: usize, resource: &R) -> bool {

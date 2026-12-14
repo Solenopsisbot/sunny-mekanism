@@ -740,12 +740,12 @@ impl<R: Clone + PartialEq + Send + Sync + 'static> ResourceHandler<R>
         self.list.container(index)?.resource(host)
     }
 
-    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> u64 {
-        mekanism_api::resource::handler_amount(self.amount_as_long(host, index))
+    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> i64 {
+        self.amount_as_long(host, index)
     }
 
-    fn capacity(&self, host: &mut dyn ServerHost, index: usize, resource: Option<&R>) -> u64 {
-        mekanism_api::resource::handler_amount(self.capacity_as_long(host, index, resource))
+    fn capacity(&self, host: &mut dyn ServerHost, index: usize, resource: Option<&R>) -> i64 {
+        self.capacity_as_long(host, index, resource)
     }
 
     fn is_valid(&self, host: &mut dyn ServerHost, index: usize, resource: &R) -> bool {

@@ -96,7 +96,7 @@ impl ChargeDistributionUnit {
         tx: &TransactionContext,
     ) {
         // ModuleChargeDistributionUnit.java:87-111
-        let stored = handler.amount(host).min(u64::from(u32::MAX)) as u32;
+        let stored = handler.amount(host).clamp(0, i64::from(u32::MAX)) as u32;
         let mut available = Self::inventory_charge_available(stored);
         if available == 0 {
             return;
@@ -178,8 +178,13 @@ impl ChargeDistributionUnit {
         for slot in 100_i32..=103 {
             let place = ItemPlace::PlayerSlot { player: uuid, slot };
             if let Some(handler) = place.capability(host, &ITEM_ENERGY) {
-                let amount = handler.amount(host);
-                let cap = handler.capacity(host);
+                let (Ok(amount), Ok(cap)) = (
+                    u64::try_from(handler.amount(host)),
+                    u64::try_from(handler.capacity(host)),
+                ) else {
+                    log::warn!("Cannot balance worn armor with negative energy or capacity.");
+                    return;
+                };
                 match total_energy.checked_add(amount) {
                     Some(sum) => total_energy = sum,
                     None => {

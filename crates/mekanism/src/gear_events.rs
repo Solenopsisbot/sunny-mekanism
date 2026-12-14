@@ -1778,7 +1778,7 @@ mod tests {
                 let cap = place
                     .capability(server, &ITEM_ENERGY)
                     .unwrap_or_else(|| panic!("missing ITEM_ENERGY on {}", part.id()));
-                assert_eq!(cap.capacity(server), part.base_energy_capacity() as u64);
+                assert_eq!(cap.capacity(server), part.base_energy_capacity());
                 assert_eq!(cap.amount(server), 0);
             }
 
@@ -1798,7 +1798,7 @@ mod tests {
                 .expect("helmet energy");
             assert_eq!(
                 cap.capacity(server),
-                MekaSuitPart::Helmet.energy_capacity(2) as u64
+                MekaSuitPart::Helmet.energy_capacity(2)
             );
 
             // Committed insert + extract (GearConfig.java:299 baseHelmetEnergyCapacity = 400 -> 1600 with 2 units).
@@ -1833,10 +1833,7 @@ mod tests {
             let tool_cap = tool_place
                 .capability(server, &ITEM_ENERGY)
                 .expect("meka_tool energy");
-            assert_eq!(
-                tool_cap.capacity(server),
-                MekaTool::energy_capacity(1) as u64
-            );
+            assert_eq!(tool_cap.capacity(server), MekaTool::energy_capacity(1));
         });
     }
 
@@ -1972,7 +1969,7 @@ mod tests {
                 .capability(host, &mod_api::ITEM_FLUIDS)
                 .expect("MekaSuit helmet must expose ITEM_FLUIDS")
                 .amount(host, 0);
-            assert_eq!(remaining_paste, (500 - paste_cost) as u64);
+            assert_eq!(remaining_paste, 500 - paste_cost);
 
             // --- B. ChargeDistributionUnit (suit balance + inventory charge) ---
             let mut chest = make_stack(host, MekaSuitPart::Chestplate.id());

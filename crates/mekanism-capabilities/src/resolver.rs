@@ -483,11 +483,11 @@ impl TrackingEnergyHandler {
 }
 
 impl EnergyHandler for TrackingEnergyHandler {
-    fn amount(&self, host: &mut dyn ServerHost) -> u64 {
+    fn amount(&self, host: &mut dyn ServerHost) -> i64 {
         self.proxy.amount(host)
     }
 
-    fn capacity(&self, host: &mut dyn ServerHost) -> u64 {
+    fn capacity(&self, host: &mut dyn ServerHost) -> i64 {
         self.proxy.capacity(host)
     }
 

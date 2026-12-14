@@ -1537,7 +1537,7 @@ impl FluidsEnergyBackend for TestHost {
     fn fluid_tank(&self, at: BlockSide, tank: usize) -> Option<FluidStack> {
         <FakeHost as FluidsEnergyBackend>::fluid_tank(&self.fake, at, tank)
     }
-    fn fluid_tank_capacity(&self, at: BlockSide, tank: usize, fluid: Option<&FluidStack>) -> u64 {
+    fn fluid_tank_capacity(&self, at: BlockSide, tank: usize, fluid: Option<&FluidStack>) -> i64 {
         <FakeHost as FluidsEnergyBackend>::fluid_tank_capacity(&self.fake, at, tank, fluid)
     }
     fn energy_amount(&self, at: BlockSide) -> Option<u32> {

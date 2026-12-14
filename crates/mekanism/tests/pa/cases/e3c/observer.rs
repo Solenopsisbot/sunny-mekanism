@@ -2577,7 +2577,7 @@ mod tests {
                 10_000
             );
             for (dir, expected_slot, expected_amount) in [
-                (Direction::Down, 0, 1u64),
+                (Direction::Down, 0, 1i64),
                 (Direction::Up, 1, 2),
                 (Direction::West, 2, 3),
                 (Direction::South, 3, 0),

@@ -410,13 +410,13 @@ impl ResourceHandler<FluidResource> for FissionPortFluidHandler {
         self.live_tank(host).flatten()?.resource()
     }
 
-    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> u64 {
+    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> i64 {
         if index != 0 {
             return 0;
         }
         self.live_tank(host)
             .flatten()
-            .map_or(0, |tank| tank.amount_as_long().max(0) as u64)
+            .map_or(0, |tank| tank.amount_as_long())
     }
 
     fn capacity(
@@ -424,13 +424,13 @@ impl ResourceHandler<FluidResource> for FissionPortFluidHandler {
         host: &mut dyn ServerHost,
         index: usize,
         resource: Option<&FluidResource>,
-    ) -> u64 {
+    ) -> i64 {
         if index != 0 {
             return 0;
         }
-        self.live_tank(host).flatten().map_or(0, |tank| {
-            tank.capacity_as_long(host, resource).max(0) as u64
-        })
+        self.live_tank(host)
+            .flatten()
+            .map_or(0, |tank| tank.capacity_as_long(host, resource))
     }
 
     fn is_valid(&self, host: &mut dyn ServerHost, index: usize, resource: &FluidResource) -> bool {
@@ -587,13 +587,11 @@ impl ResourceHandler<ChemicalResource> for FissionPortChemicalHandler {
         tanks.get(index)?.resource()
     }
 
-    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> u64 {
+    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> i64 {
         let Some(tanks) = self.live_tanks(host) else {
             return 0;
         };
-        tanks
-            .get(index)
-            .map_or(0, |tank| tank.amount_as_long().max(0) as u64)
+        tanks.get(index).map_or(0, |tank| tank.amount_as_long())
     }
 
     fn capacity(
@@ -601,13 +599,13 @@ impl ResourceHandler<ChemicalResource> for FissionPortChemicalHandler {
         host: &mut dyn ServerHost,
         index: usize,
         resource: Option<&ChemicalResource>,
-    ) -> u64 {
+    ) -> i64 {
         let Some(tanks) = self.live_tanks(host) else {
             return 0;
         };
-        tanks.get(index).map_or(0, |tank| {
-            tank.capacity_as_long(host, resource).max(0) as u64
-        })
+        tanks
+            .get(index)
+            .map_or(0, |tank| tank.capacity_as_long(host, resource))
     }
 
     fn is_valid(
@@ -851,9 +849,9 @@ mod tests {
         fn resource(&self, _: &mut dyn ServerHost, index: usize) -> Option<ChemicalResource> {
             (index == 0).then(|| self.0.resource()).flatten()
         }
-        fn amount(&self, _: &mut dyn ServerHost, index: usize) -> u64 {
+        fn amount(&self, _: &mut dyn ServerHost, index: usize) -> i64 {
             if index == 0 {
-                self.0.amount_as_long().max(0) as u64
+                self.0.amount_as_long()
             } else {
                 0
             }
@@ -863,9 +861,9 @@ mod tests {
             host: &mut dyn ServerHost,
             index: usize,
             resource: Option<&ChemicalResource>,
-        ) -> u64 {
+        ) -> i64 {
             if index == 0 {
-                self.0.capacity_as_long(host, resource).max(0) as u64
+                self.0.capacity_as_long(host, resource)
             } else {
                 0
             }

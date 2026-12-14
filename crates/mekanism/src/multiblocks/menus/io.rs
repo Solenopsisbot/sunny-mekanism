@@ -718,14 +718,14 @@ impl InductionPortEnergyHandler {
 }
 
 impl EnergyHandler for InductionPortEnergyHandler {
-    fn amount(&self, host: &mut dyn ServerHost) -> u64 {
+    fn amount(&self, host: &mut dyn ServerHost) -> i64 {
         self.live_energy(host)
-            .map_or(0, |energy| energy.amount_as_long().max(0) as u64)
+            .map_or(0, |energy| energy.amount_as_long())
     }
 
-    fn capacity(&self, host: &mut dyn ServerHost) -> u64 {
+    fn capacity(&self, host: &mut dyn ServerHost) -> i64 {
         self.live_energy(host)
-            .map_or(0, |energy| energy.capacity_as_long().max(0) as u64)
+            .map_or(0, |energy| energy.capacity_as_long())
     }
 
     fn insert(
@@ -822,13 +822,11 @@ impl ResourceHandler<ItemResource> for InductionPortItemHandler {
         slots.get(index)?.resource()
     }
 
-    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> u64 {
+    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> i64 {
         let Some(slots) = self.live_slots(host) else {
             return 0;
         };
-        slots
-            .get(index)
-            .map_or(0, |slot| slot.amount_as_long().max(0) as u64)
+        slots.get(index).map_or(0, |slot| slot.amount_as_long())
     }
 
     fn capacity(
@@ -836,13 +834,13 @@ impl ResourceHandler<ItemResource> for InductionPortItemHandler {
         host: &mut dyn ServerHost,
         index: usize,
         resource: Option<&ItemResource>,
-    ) -> u64 {
+    ) -> i64 {
         let Some(slots) = self.live_slots(host) else {
             return 0;
         };
-        slots.get(index).map_or(0, |slot| {
-            slot.capacity_as_long(host, resource).max(0) as u64
-        })
+        slots
+            .get(index)
+            .map_or(0, |slot| slot.capacity_as_long(host, resource))
     }
 
     fn is_valid(&self, host: &mut dyn ServerHost, index: usize, resource: &ItemResource) -> bool {
@@ -1166,13 +1164,13 @@ impl ResourceHandler<FluidResource> for BoilerValveFluidHandler {
         self.live_tank(host).flatten()?.resource()
     }
 
-    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> u64 {
+    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> i64 {
         if index != 0 {
             return 0;
         }
         self.live_tank(host)
             .flatten()
-            .map_or(0, |tank| tank.amount_as_long().max(0) as u64)
+            .map_or(0, |tank| tank.amount_as_long())
     }
 
     fn capacity(
@@ -1180,13 +1178,13 @@ impl ResourceHandler<FluidResource> for BoilerValveFluidHandler {
         host: &mut dyn ServerHost,
         index: usize,
         resource: Option<&FluidResource>,
-    ) -> u64 {
+    ) -> i64 {
         if index != 0 {
             return 0;
         }
-        self.live_tank(host).flatten().map_or(0, |tank| {
-            tank.capacity_as_long(host, resource).max(0) as u64
-        })
+        self.live_tank(host)
+            .flatten()
+            .map_or(0, |tank| tank.capacity_as_long(host, resource))
     }
 
     fn is_valid(&self, host: &mut dyn ServerHost, index: usize, resource: &FluidResource) -> bool {
@@ -1313,13 +1311,11 @@ impl ResourceHandler<ChemicalResource> for BoilerValveChemicalHandler {
         tanks.get(index)?.resource()
     }
 
-    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> u64 {
+    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> i64 {
         let Some(tanks) = self.live_tanks(host) else {
             return 0;
         };
-        tanks
-            .get(index)
-            .map_or(0, |tank| tank.amount_as_long().max(0) as u64)
+        tanks.get(index).map_or(0, |tank| tank.amount_as_long())
     }
 
     fn capacity(
@@ -1327,13 +1323,13 @@ impl ResourceHandler<ChemicalResource> for BoilerValveChemicalHandler {
         host: &mut dyn ServerHost,
         index: usize,
         resource: Option<&ChemicalResource>,
-    ) -> u64 {
+    ) -> i64 {
         let Some(tanks) = self.live_tanks(host) else {
             return 0;
         };
-        tanks.get(index).map_or(0, |tank| {
-            tank.capacity_as_long(host, resource).max(0) as u64
-        })
+        tanks
+            .get(index)
+            .map_or(0, |tank| tank.capacity_as_long(host, resource))
     }
 
     fn is_valid(

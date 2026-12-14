@@ -79,16 +79,6 @@ pub(crate) fn saturated_i64_to_i32(value: i64) -> i32 {
     value.clamp(0, i64::from(i32::MAX)) as i32
 }
 
-/// Converts a non-negative Mekanism `long` to Sunrise's lossless capability read type.
-#[inline]
-pub(crate) fn nonnegative_i64_to_u64(value: i64) -> u64 {
-    if value < 0 {
-        log::error!("mekanism: capability reported a negative amount or capacity: {value}");
-        return 0;
-    }
-    value as u64
-}
-
 /// Resource transmission families shared by side configuration, capability holders, and networks
 /// (`mekanism.common.lib.transmitter.TransmissionType`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, mod_api::Wire)]

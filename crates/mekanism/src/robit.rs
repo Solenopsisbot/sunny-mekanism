@@ -171,14 +171,12 @@ struct RobitEnergy {
 }
 
 impl mod_api::EnergyHandler for RobitEnergy {
-    fn amount(&self, host: &mut dyn ServerHost) -> u64 {
-        self.state.energy(host).max(0) as u64
+    fn amount(&self, host: &mut dyn ServerHost) -> i64 {
+        self.state.energy(host)
     }
 
-    fn capacity(&self, _host: &mut dyn ServerHost) -> u64 {
-        mekanism_robit::RobitEnergyRules::from_config()
-            .capacity
-            .max(0) as u64
+    fn capacity(&self, _host: &mut dyn ServerHost) -> i64 {
+        mekanism_robit::RobitEnergyRules::from_config().capacity
     }
 
     fn insert(
@@ -945,14 +943,14 @@ pub(crate) fn tick_smelting(host: &mut dyn ServerHost, level: LevelRef, state: &
         Some(existing) => {
             if let Some(held) = existing.resource() {
                 held == &output_resource
-                    && existing.amount() as u64 + u64::from(output_count)
+                    && existing.amount().saturating_add(i64::from(output_count))
                         <= items.capacity(
                             host,
                             RobitSlotLayout::SMELTING_OUTPUT_SLOT,
                             Some(&output_resource),
                         )
             } else {
-                u64::from(output_count)
+                i64::from(output_count)
                     <= items.capacity(
                         host,
                         RobitSlotLayout::SMELTING_OUTPUT_SLOT,

@@ -91,8 +91,8 @@ Already ported by **B2** into `mekanism_containers::item` (`TransporterItemHandl
    "valid" to a query it would refuse on a real transfer — the transfer still refuses.
 2. `asItemAccess`/`sideEffectFreeAccess` become scratch places (`HostTransaction::scratch_stack` /
    `scratch_slots`), and the slot writes the resulting stack back inside the same transaction.
-3. Amounts are `i64`/`i32` inside (Mekanism's `long`/`int`) and clamp to `u32` at the `mod_api`
-   capability boundary, so the crate keeps working when handlers read `u64`.
+3. Capability queries return signed `i64` amounts and capacities. Per-call transfer requests
+   clamp to the `u32` range at the `mod_api` boundary.
 4. Recipe lookups (energy/chemical conversion), burn time, crafting remainder, owner/security and
    upgrade reads are injected traits, because the owning packages (B7, A7, B3, C3) are not
    committed yet.

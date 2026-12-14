@@ -358,16 +358,16 @@ impl Fixture {
         match plan.kind {
             CoreKind::DynamicTank => level
                 .capability(host, &FLUIDS, io_pos, Some(plan.io_face))
-                .is_some_and(|v| v.amount(host, 0) == u64::from(TANK_WATER_SEED)),
+                .is_some_and(|v| v.amount(host, 0) == i64::from(TANK_WATER_SEED)),
             CoreKind::ThermoelectricBoiler => level
                 .capability(host, &FLUIDS, io_pos, Some(plan.io_face))
-                .is_some_and(|v| v.amount(host, 0) == u64::from(BOILER_WATER_SEED)),
+                .is_some_and(|v| v.amount(host, 0) == i64::from(BOILER_WATER_SEED)),
             CoreKind::InductionMatrix => level
                 .capability(host, &ENERGY, io_pos, Some(plan.io_face))
-                .is_some_and(|p| p.amount(host) == u64::from(MATRIX_ENERGY_SEED)),
+                .is_some_and(|p| p.amount(host) == i64::from(MATRIX_ENERGY_SEED)),
             CoreKind::ThermalEvaporation => level
                 .capability(host, &FLUIDS, io_pos, Some(plan.io_face))
-                .is_some_and(|v| v.amount(host, 0) == u64::from(EVAP_WATER_SEED)),
+                .is_some_and(|v| v.amount(host, 0) == i64::from(EVAP_WATER_SEED)),
             CoreKind::Sps => level
                 .capability(host, &CHEMICALS, io_pos, Some(plan.io_face))
                 .is_some_and(|c| {
@@ -375,10 +375,10 @@ impl Fixture {
                     if reopen() {
                         // `SPS_ENERGY_SEED` (1,000,000 J) drains into the adjacent coil on first
                         // open and processes exactly 1 mB of polonium (`energyPerInput = 1_000_000`).
-                        amount == u64::from(SPS_POLONIUM_SEED - 1)
+                        amount == i64::from(SPS_POLONIUM_SEED - 1)
                     } else {
-                        amount == u64::from(SPS_POLONIUM_SEED)
-                            || amount == u64::from(SPS_POLONIUM_SEED - 1)
+                        amount == i64::from(SPS_POLONIUM_SEED)
+                            || amount == i64::from(SPS_POLONIUM_SEED - 1)
                     }
                 }),
         }
@@ -1608,7 +1608,7 @@ mod tests {
             );
             assert_eq!(
                 valve.amount(&mut h.host, 0),
-                u64::from(TANK_WATER_SEED - 16_000),
+                i64::from(TANK_WATER_SEED - 16_000),
                 "tank lost exactly 16,000 mB to gauge dropper"
             );
             let hand_place = ItemPlace::PlayerHand {
@@ -1704,7 +1704,7 @@ mod tests {
                 .expect("reopened valve FLUIDS");
             assert_eq!(
                 live_valve.amount(&mut h.host, 0),
-                u64::from(TANK_WATER_SEED)
+                i64::from(TANK_WATER_SEED)
             );
 
             h.remove_be(break_pos);
@@ -1737,7 +1737,7 @@ mod tests {
                 .expect("reformed valve FLUIDS");
             assert_eq!(
                 reformed_valve.amount(&mut h.host, 0),
-                u64::from(TANK_WATER_SEED),
+                i64::from(TANK_WATER_SEED),
                 "water count conserved across break and reform"
             );
         });
@@ -1881,7 +1881,7 @@ mod tests {
                 .expect("reformed boiler valve");
             assert_eq!(
                 reformed_valve.amount(&mut h.host, 0),
-                u64::from(BOILER_WATER_SEED)
+                i64::from(BOILER_WATER_SEED)
             );
         });
     }
@@ -2094,7 +2094,7 @@ mod tests {
                 .expect("reformed port ENERGY");
             assert_eq!(
                 reformed_energy.amount(&mut h.host),
-                u64::from(MATRIX_ENERGY_SEED),
+                i64::from(MATRIX_ENERGY_SEED),
                 "matrix energy conserved across restart, break, and reform"
             );
         });
@@ -2285,10 +2285,10 @@ mod tests {
                 .expect("reformed evaporation valve");
             let reformed_water = reformed_valve.amount(&mut h.host, 0);
             let reformed_brine = reformed_valve.amount(&mut h.host, 1);
-            assert!(reformed_brine >= reopened_brine as u64);
+            assert!(reformed_brine >= reopened_brine);
             assert_eq!(
                 reformed_water + 10 * reformed_brine,
-                u64::from(EVAP_WATER_SEED),
+                i64::from(EVAP_WATER_SEED),
                 "exact water->brine mass conservation across break and reform"
             );
         });
@@ -2427,7 +2427,7 @@ mod tests {
                 .capability(&mut h.host, &CHEMICALS, port_pos, Some(Direction::South))
                 .expect("reopened sps_port CHEMICALS");
             let expected_after_break = live_chem.amount(&mut h.host, 0);
-            assert_eq!(expected_after_break, remaining_polonium as u64);
+            assert_eq!(expected_after_break, remaining_polonium);
             h.remove_be(break_pos);
             h.tick();
             assert_eq!(live_chem.size(&mut h.host), 0);

@@ -206,16 +206,16 @@ impl ResourceHandler<ItemResource> for MachineItems {
     fn resource(&self, host: &mut dyn ServerHost, index: usize) -> Option<ItemResource> {
         self.stack(host, index).as_ref().map(ItemResource::of)
     }
-    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> u64 {
+    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> i64 {
         self.stack(host, index)
-            .map_or(0, |stack| u64::from(stack.count()))
+            .map_or(0, |stack| i64::from(stack.count()))
     }
     fn capacity(
         &self,
         host: &mut dyn ServerHost,
         index: usize,
         resource: Option<&ItemResource>,
-    ) -> u64 {
+    ) -> i64 {
         let Some((session, face)) = self.projected(host) else {
             return 0;
         };
@@ -225,7 +225,7 @@ impl ResourceHandler<ItemResource> for MachineItems {
         if !session.refresh(host) {
             return 0;
         }
-        session.handlers[slot].capacity_as_long(host, resource) as u64
+        session.handlers[slot].capacity_as_long(host, resource)
     }
     fn is_valid(&self, host: &mut dyn ServerHost, index: usize, resource: &ItemResource) -> bool {
         let Some((session, face)) = self.projected(host) else {

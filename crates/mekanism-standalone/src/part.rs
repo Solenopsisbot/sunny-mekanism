@@ -1002,7 +1002,8 @@ impl TileTick for StandaloneTile {
                     let needed = fluids_below(host, level, pos).map(|handler| {
                         handler
                             .capacity(host, 0, None)
-                            .saturating_sub(handler.amount(host, 0)) as i32
+                            .saturating_sub(handler.amount(host, 0))
+                            .clamp(0, i64::from(i32::MAX)) as i32
                     });
                     let to_send = fluid_to_emit(rate, needed);
                     if to_send > 0
@@ -1676,12 +1677,12 @@ impl EnergyCubeHandler {
 }
 
 impl mod_api::EnergyHandler for EnergyCubeHandler {
-    fn amount(&self, _host: &mut dyn ServerHost) -> u64 {
-        self.container.amount_as_long() as u64
+    fn amount(&self, _host: &mut dyn ServerHost) -> i64 {
+        self.container.amount_as_long()
     }
 
-    fn capacity(&self, _host: &mut dyn ServerHost) -> u64 {
-        self.container.capacity_as_long() as u64
+    fn capacity(&self, _host: &mut dyn ServerHost) -> i64 {
+        self.container.capacity_as_long()
     }
 
     fn insert(
@@ -1756,18 +1757,18 @@ where
         self.container.resource()
     }
 
-    fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> u64 {
+    fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> i64 {
         if index != 0 {
             return 0;
         }
-        self.container.amount_as_long() as u64
+        self.container.amount_as_long()
     }
 
-    fn capacity(&self, host: &mut dyn ServerHost, index: usize, resource: Option<&R>) -> u64 {
+    fn capacity(&self, host: &mut dyn ServerHost, index: usize, resource: Option<&R>) -> i64 {
         if index != 0 {
             return 0;
         }
-        self.container.capacity_as_long(host as &dyn Host, resource) as u64
+        self.container.capacity_as_long(host as &dyn Host, resource)
     }
 
     fn insert_at(

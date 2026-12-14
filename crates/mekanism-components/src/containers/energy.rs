@@ -551,12 +551,12 @@ impl ComponentBackedEnergyHandler {
 }
 
 impl EnergyHandler for ComponentBackedEnergyHandler {
-    fn amount(&self, host: &mut dyn ServerHost) -> u64 {
-        mekanism_api::resource::handler_amount(self.amount_as_long(host))
+    fn amount(&self, host: &mut dyn ServerHost) -> i64 {
+        self.amount_as_long(host)
     }
 
-    fn capacity(&self, host: &mut dyn ServerHost) -> u64 {
-        mekanism_api::resource::handler_amount(self.capacity_as_long(host))
+    fn capacity(&self, host: &mut dyn ServerHost) -> i64 {
+        self.capacity_as_long(host)
     }
 
     fn insert(

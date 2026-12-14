@@ -505,12 +505,12 @@ impl ResourceHandler<ItemResource> for PersonalStorageBlockItems {
         }
     }
 
-    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> u64 {
+    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> i64 {
         if index >= PERSONAL_STORAGE_SLOTS {
             return 0;
         }
         match self.entity.item_slot(host, index as u32) {
-            Ok(Some(stack)) => u64::from(stack.count()),
+            Ok(Some(stack)) => i64::from(stack.count()),
             Ok(None) => 0,
             Err(error) => {
                 log::warn!(
@@ -527,14 +527,14 @@ impl ResourceHandler<ItemResource> for PersonalStorageBlockItems {
         host: &mut dyn ServerHost,
         index: usize,
         resource: Option<&ItemResource>,
-    ) -> u64 {
+    ) -> i64 {
         if index >= PERSONAL_STORAGE_SLOTS {
             return 0;
         }
         let item_limit = resource
             .and_then(|res| host.max_stack_size(res.item()))
             .unwrap_or(64);
-        u64::from(item_limit.min(64))
+        i64::from(item_limit.min(64))
     }
 
     fn insert_at(

@@ -369,7 +369,7 @@ fn basic_energy_container_transactions_rate_limits_and_clamping() {
     let tick_reader = Arc::clone(&tick);
 
     let container = BasicEnergyContainer::with_rate_limiters(
-        5_000_000_000, // > u32::MAX: reads are u64 (#7674), so the whole Java long comes through
+        5_000_000_000, // > u32::MAX: reads are i64 (#7674), so the whole Java long comes through
         not_external,
         always_true,
         Some(Box::new(internal_bypass_rate_limit(

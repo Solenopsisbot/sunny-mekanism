@@ -230,10 +230,10 @@ impl<R, T: ResourceHandler<R>, F: Fn(&mut dyn ServerHost) -> bool> ResourceHandl
     fn resource(&self, host: &mut dyn ServerHost, index: usize) -> Option<R> {
         self.tank.resource(host, index)
     }
-    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> u64 {
+    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> i64 {
         self.tank.amount(host, index)
     }
-    fn capacity(&self, host: &mut dyn ServerHost, index: usize, resource: Option<&R>) -> u64 {
+    fn capacity(&self, host: &mut dyn ServerHost, index: usize, resource: Option<&R>) -> i64 {
         self.tank.capacity(host, index, resource)
     }
     fn is_valid(&self, host: &mut dyn ServerHost, index: usize, resource: &R) -> bool {

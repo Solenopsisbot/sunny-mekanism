@@ -5,7 +5,7 @@
 //!
 //! All containers store `i64` (`long`) energy internally via [`mod_api::SnapshotJournal`] and
 //! implement [`mekanism_api::energy::EnergyContainer`] directly; `mod_api::EnergyHandler` reads
-//! them as `u64` (#7674), so no value is clamped on the way out.
+//! them as `i64` (#7674), so no value is clamped on the way out.
 //!
 //! Machine containers ([`MachineEnergyContainer`], [`ElectroSeparatorEnergyContainer`],
 //! [`MinerEnergyContainer`], [`ResistiveHeaterEnergyContainer`], [`StabilizerEnergyContainer`],

@@ -657,7 +657,7 @@ impl Fixture {
                     plan.block
                 );
                 assert_eq!(back.resource(host, 0), Some(stone.clone()));
-                assert_eq!(back.amount(host, 0), EXPORTER_BUFFER_COUNT as u64);
+                assert_eq!(back.amount(host, 0), i64::from(EXPORTER_BUFFER_COUNT));
                 assert!(back.is_valid(host, 0, &stone));
                 for side in ALL_DIRECTIONS {
                     if side != back_side {
@@ -1593,7 +1593,10 @@ mod tests {
                 .capability(&mut h.host, &ITEMS, pos, Some(Direction::South))
                 .expect("back ITEMS after fill");
             assert_eq!(back.resource(&mut h.host, 0), Some(stone_res.clone()));
-            assert_eq!(back.amount(&mut h.host, 0), EXPORTER_BUFFER_COUNT as u64);
+            assert_eq!(
+                back.amount(&mut h.host, 0),
+                i64::from(EXPORTER_BUFFER_COUNT)
+            );
             assert!(back.backing(&mut h.host, 0).is_none());
             h.host
                 .transaction(|host, tx| -> Result<(), ()> {

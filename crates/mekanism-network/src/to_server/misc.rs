@@ -780,8 +780,7 @@ where
             let Some(resource) = tank.resource(host, index) else {
                 return Ok(0);
             };
-            let amount = i32::try_from(tank.amount(host, index).min(i32::MAX as u64))
-                .map_err(|e| e.to_string())?;
+            let amount = tank.amount_int(host, index).max(0);
             transfer_between(
                 host,
                 &resource,
@@ -821,8 +820,9 @@ where
             };
             let capacity = tank.capacity(host, index, Some(&resource));
             let stored = tank.amount(host, index);
-            let needed = i32::try_from(capacity.saturating_sub(stored).min(i32::MAX as u64))
-                .map_err(|e| e.to_string())?;
+            let needed = capacity
+                .saturating_sub(stored)
+                .clamp(0, i64::from(i32::MAX)) as i32;
             transfer_between(
                 host,
                 &resource,
@@ -1488,18 +1488,18 @@ mod tests {
             self.0.lock().0.clone()
         }
 
-        fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> u64 {
+        fn amount(&self, _host: &mut dyn ServerHost, index: usize) -> i64 {
             if index != 0 {
                 return 0;
             }
-            u64::try_from(self.0.lock().1.max(0)).expect("non-negative")
+            i64::from(self.0.lock().1)
         }
 
-        fn capacity(&self, _host: &mut dyn ServerHost, index: usize, _resource: Option<&R>) -> u64 {
+        fn capacity(&self, _host: &mut dyn ServerHost, index: usize, _resource: Option<&R>) -> i64 {
             if index != 0 {
                 return 0;
             }
-            u64::try_from(self.0.capacity.max(0)).expect("non-negative")
+            i64::from(self.0.capacity)
         }
 
         fn insert(
@@ -1599,6 +1599,25 @@ mod tests {
                 contents.0 = None;
             }
             Ok(extracted as u32)
+        }
+    }
+
+    #[test]
+    fn a_gauge_dropper_does_not_move_negative_amounts_or_overfill_a_tank() {
+        let water = id("mekanism:water_vapor");
+        let mut host = FakeHost::new();
+        let dropper = TankHandle::with(&water, 500, 4_000);
+        for (reported, action) in [
+            (-2, DropperAction::FillDropper),
+            (1_001, DropperAction::DrainDropper),
+        ] {
+            let tank = TankHandle::with(&water, reported, 1_000);
+            assert_eq!(
+                handle_handler_tank(&mut host, &tank, 0, &dropper, action).unwrap(),
+                0
+            );
+            assert_eq!(tank.amount(), reported);
+            assert_eq!(dropper.amount(), 500);
         }
     }
 

@@ -131,10 +131,10 @@ impl ResourceHandler<ItemResource> for ShortExtraction {
     fn resource(&self, host: &mut dyn ServerHost, i: usize) -> Option<ItemResource> {
         self.back.resource(host, i)
     }
-    fn amount(&self, host: &mut dyn ServerHost, i: usize) -> u64 {
+    fn amount(&self, host: &mut dyn ServerHost, i: usize) -> i64 {
         self.back.amount(host, i)
     }
-    fn capacity(&self, host: &mut dyn ServerHost, i: usize, r: Option<&ItemResource>) -> u64 {
+    fn capacity(&self, host: &mut dyn ServerHost, i: usize, r: Option<&ItemResource>) -> i64 {
         self.back.capacity(host, i, r)
     }
     fn insert_at(
