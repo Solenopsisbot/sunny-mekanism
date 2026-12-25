@@ -141,7 +141,7 @@ impl<T: ?Sized + 'static, EC: 'static> MultiTypeCapability<T, EC> {
         entity.capability(host, self.entity, context)
     }
 
-    /// Looks up the block capability at `pos` on `side` when the level is in place
+    /// Looks up the block capability at `pos` on `side` if the position is loaded
     /// (`MultiTypeCapability#getCapabilityIfLoaded`).
     pub fn block_capability_if_loaded(
         self,
@@ -150,9 +150,6 @@ impl<T: ?Sized + 'static, EC: 'static> MultiTypeCapability<T, EC> {
         pos: [i32; 3],
         side: Option<Direction>,
     ) -> Option<Capability<T>> {
-        if !level.in_place(host) {
-            return None;
-        }
         level.capability(host, self.block, pos, side)
     }
 

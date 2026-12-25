@@ -484,8 +484,8 @@ pub fn level_tick_post(
                     // Only mark the chunk upgraded after actual replay completes without refusal.
                     keys.version.set(host, Holder::Chunk(chunk), version)?;
                 }
-                Err(PlaceFeatureRefusal::NotLoaded | PlaceFeatureRefusal::NotInPlace) => {
-                    // Sunrise requires the neighbourhood to be resident and the level in place.
+                Err(PlaceFeatureRefusal::NotLoaded | PlaceFeatureRefusal::Unsettled) => {
+                    // Placement needs a loaded neighbourhood and no pending transaction writes.
                     // Keep the old version untouched and try again on a later tick.
                     queue.lock().expect("retrogen queue").add(pos);
                 }
@@ -771,7 +771,7 @@ mod tests {
         Succeed(bool),
         AllUnknown,
         NotLoaded,
-        NotInPlace,
+        Unsettled,
         BiomeFilter,
         FirstUnknownRestSucceed,
     }
@@ -899,7 +899,7 @@ mod tests {
                 PlaceMode::Succeed(placed) => Ok(placed),
                 PlaceMode::AllUnknown => Err(PlaceFeatureRefusal::UnknownFeature),
                 PlaceMode::NotLoaded => Err(PlaceFeatureRefusal::NotLoaded),
-                PlaceMode::NotInPlace => Err(PlaceFeatureRefusal::NotInPlace),
+                PlaceMode::Unsettled => Err(PlaceFeatureRefusal::Unsettled),
                 PlaceMode::BiomeFilter => Err(PlaceFeatureRefusal::BiomeFilter),
                 PlaceMode::FirstUnknownRestSucceed => {
                     if index == 0 {
@@ -1010,7 +1010,7 @@ mod tests {
     /// - older chunk queues without pre-marking its version;
     /// - `ReplayRefusal::UnknownFeatureIndex` (step-5 conflict or unknown code mod) preserves
     ///   both the queue AND the old version;
-    /// - `PlaceFeatureRefusal::NotLoaded` / `NotInPlace` re-queues and preserves old version;
+    /// - `PlaceFeatureRefusal::NotLoaded` / `Unsettled` re-queues and preserves old version;
     /// - `UnknownFeature` / `BiomeFilter` preserves old version (never marks upgraded on refusal);
     /// - only actual successful replay drains the queue and upgrades the chunk version.
     #[test]
@@ -1126,8 +1126,8 @@ mod tests {
                 server_started(&host);
                 assert_eq!(replay_pairs().unwrap().len(), 10);
 
-                // 7. NotLoaded & NotInPlace re-queue chunk and preserve old version.
-                for mode in [PlaceMode::NotLoaded, PlaceMode::NotInPlace] {
+                // 7. NotLoaded & Unsettled re-queue chunk and preserve old version.
+                for mode in [PlaceMode::NotLoaded, PlaceMode::Unsettled] {
                     host.place_mode = mode;
                     host.calls.clear();
                     level_tick_post(&mut host, level, &config).unwrap();

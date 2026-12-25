@@ -3,6 +3,33 @@
 use super::*;
 
 #[test]
+fn player_body_resolves_to_the_online_entity() {
+    let mut host = TestHost::default();
+    host.fake.join(7, 70);
+    let player = host.player(7).unwrap();
+    let entity = host.entity(70).unwrap();
+    assert_eq!(player.body(&host).unwrap().entity(), entity);
+    assert_eq!(
+        host.living_player(host.living(entity).unwrap()),
+        Some(player)
+    );
+    assert_eq!(host.player_is_secondary_use_active(player), Some(false));
+    host.sneaking.insert(entity, true);
+    assert_eq!(host.player_is_secondary_use_active(player), Some(true));
+}
+
+#[test]
+fn ticking_requires_a_loaded_chunk_and_in_bounds_position() {
+    let mut host = TestHost::default();
+    let level = host.fake.level.level();
+    let pos = [16, 64, -1];
+    assert_eq!(host.level_entity_ticking(level, pos), Some(true));
+    host.unloaded_chunks.insert((level, [1, -1]));
+    assert_eq!(host.level_should_tick_blocks_at(level, pos), Some(false));
+    assert_eq!(host.level_entity_ticking(level, [0, 320, 0]), Some(false));
+}
+
+#[test]
 fn offline_profile_lookups_return_the_seeded_account() {
     let mut host = TestHost::default();
     let account = AccountProfile {
@@ -917,6 +944,10 @@ fn isolated_named_levels_and_worldgen_seams_refuse_stale_levels_without_leakage(
             ),
             Err(PlaceFeatureRefusal::Stale)
         );
+        host.placed_feature_results.insert(
+            (nether, "mekanism:ore_osmium_upper".to_owned()),
+            Err(PlaceFeatureRefusal::BiomeFilter),
+        );
         assert_eq!(
             nether.place_placed_feature(
                 &mut host,
@@ -924,7 +955,7 @@ fn isolated_named_levels_and_worldgen_seams_refuse_stale_levels_without_leakage(
                 pos,
                 PlacedFeaturePlacement::new(None, None),
             ),
-            Err(PlaceFeatureRefusal::NotInPlace)
+            Err(PlaceFeatureRefusal::BiomeFilter)
         );
         assert_eq!(
             overworld.place_placed_feature(

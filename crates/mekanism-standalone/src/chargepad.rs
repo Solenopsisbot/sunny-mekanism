@@ -334,7 +334,7 @@ pub fn player_item_place(entity: EntityRef, player_uuid: u128, index: usize) -> 
         PLAYER_OFF_HAND_INDEX => -106,
         _ => {
             return ItemPlace::EntitySlot {
-                entity: entity.id(),
+                entity: entity.id().get(),
                 slot: index,
             };
         }
@@ -363,7 +363,11 @@ pub fn collect_charge_targets(
             if entity.is_alive(host as &dyn Host) == Some(false) {
                 return ControlFlow::Continue(());
             }
-            if let Some(player) = players.iter().copied().find(|p| p.entity() == entity) {
+            if let Some(player) = players
+                .iter()
+                .copied()
+                .find(|p| p.body(host).map(mod_api::PlayerBodyRef::entity) == Some(entity))
+            {
                 let spectator = player.is_spectator(host as &dyn Host).unwrap_or(false);
                 if can_charge(PadEntity::Player, spectator) {
                     targets.push(ChargeTarget::Player { entity, player });
@@ -533,9 +537,7 @@ mod tests {
 
     use mekanism_capabilities::energy::BasicEnergyContainer;
     use mod_api::__private::game::BackendMutRefOf;
-    use mod_api::prelude::{
-        EntitiesHost, ItemsHost, LevelEntitiesBackend, PlayersHost, ServicesServerHost,
-    };
+    use mod_api::prelude::{EntitiesHost, ItemsHost, LevelEntitiesBackend, PlayersHost};
     use mod_api::testing::{FakeHost, FakeJournal};
     use mod_api::{
         Backend, BackendMut, BackendMutRef, BackendRef, Component, EntityTypeKey, GameMode, Hooks,
@@ -575,12 +577,12 @@ mod tests {
     mod_api::impl_backend_areas!(
         PadTestHost,
         except(
+            entities,
             entity_identity,
             entity_lifetime,
             items,
             keys,
             level_entities,
-            level_ticking,
             player_inventory,
             player_modes
         )
@@ -603,16 +605,14 @@ mod tests {
             key.id(&self.fake)
         }
     }
+    impl mod_api::prelude::EntitiesBackend for PadTestHost {
+        fn player_body(&self, player: PlayerRef) -> Option<mod_api::PlayerBodyRef> {
+            player.body(&self.fake)
+        }
+    }
     impl EntitiesHost for PadTestHost {
         fn entity(&self, id: u32) -> Option<EntityRef> {
-            self.fake.entity(id).or_else(|| {
-                self.fake
-                    .players()
-                    .server_players()
-                    .into_iter()
-                    .find(|p| p.entity().id() == id)
-                    .map(|p| p.entity())
-            })
+            self.fake.entity(id)
         }
         fn level(&self, dimension: &str) -> Option<LevelRef> {
             self.fake.level(dimension)
@@ -645,11 +645,6 @@ mod tests {
             self.fake.messages()
         }
     }
-    impl mod_api::prelude::LevelTickingBackend for PadTestHost {
-        fn level_in_place(&self, level: LevelRef) -> bool {
-            level.in_place(&self.fake)
-        }
-    }
     impl mod_api::prelude::EntityLifetimeBackend for PadTestHost {
         fn entity_is_alive(&self, _entity: EntityRef) -> Option<bool> {
             Some(true)
@@ -660,14 +655,7 @@ mod tests {
             entity.kind(&self.fake)
         }
         fn entity_level(&self, entity: EntityRef) -> Option<LevelRef> {
-            entity.level(&self.fake).or_else(|| {
-                self.fake
-                    .players()
-                    .server_players()
-                    .into_iter()
-                    .find(|p| p.entity() == entity)
-                    .and_then(|p| p.level(&self.fake))
-            })
+            entity.level(&self.fake)
         }
     }
     impl mod_api::prelude::PlayerInventoryBackend for PadTestHost {
@@ -775,7 +763,7 @@ mod tests {
             let mut entries: Vec<(u32, EntityRef, [f64; 3])> = self
                 .positions
                 .iter()
-                .map(|(&entity, &pos)| (entity.id(), entity, pos))
+                .map(|(&entity, &pos)| (entity.id().get(), entity, pos))
                 .collect();
             entries.sort_unstable_by_key(|(id, _, _)| *id);
             for (_, entity, pos) in entries {
@@ -815,17 +803,19 @@ mod tests {
                     (
                         host.fake.players.clone(),
                         host.fake.level.clone(),
-                        host.fake.payloads.clone(),
                         host.fake.menus.clone(),
+                        host.fake.payloads.clone(),
                         host.fake.attachments.clone(),
+                        host.fake.level_attachments.clone(),
                     )
                 },
-                |host, (players, level, payloads, menus, attachments)| {
+                |host, (players, level, menus, payloads, attachments, level_attachments)| {
                     host.fake.players = players;
                     host.fake.level = level;
                     host.fake.payloads = payloads;
                     host.fake.menus = menus;
-                    host.fake.attachments = attachments;
+                    host.fake.attachments.replace_contents(attachments);
+                    host.fake.level_attachments = level_attachments;
                 },
                 callback,
             )
@@ -1146,7 +1136,7 @@ mod tests {
                 });
                 let robits = Arc::clone(&self.robits);
                 r.entity_capability(&ENTITY_ENERGY, ROBIT_ENTITY_ID, move |_, entity, _side| {
-                    let container = robits.lock().unwrap().get(&entity.id()).cloned()?;
+                    let container = robits.lock().unwrap().get(&entity.id().get()).cloned()?;
                     Some(Box::new(SharedEnergyHandler(container)))
                 });
             }
@@ -1182,7 +1172,13 @@ mod tests {
             player
                 .slots
                 .insert(102, ItemStack::new(tablet_key, 1).unwrap());
-            let player_entity = host.fake.player(player_uuid).unwrap().entity();
+            let player_entity = host
+                .fake
+                .player(player_uuid)
+                .unwrap()
+                .body(&host.fake)
+                .unwrap()
+                .entity();
             host.positions.insert(player_entity, [4.5, 64.2, 8.5]);
 
             // Spectator player on the pad: must be skipped.
@@ -1190,7 +1186,13 @@ mod tests {
             let spec = host.fake.players.join(spec_uuid, 11, level);
             spec.set_game_mode(GameMode::Spectator);
             spec.slots.insert(0, ItemStack::new(tablet_key, 1).unwrap());
-            let spec_entity = host.fake.player(spec_uuid).unwrap().entity();
+            let spec_entity = host
+                .fake
+                .player(spec_uuid)
+                .unwrap()
+                .body(&host.fake)
+                .unwrap()
+                .entity();
             host.positions.insert(spec_entity, [4.5, 64.1, 8.5]);
 
             // Standing Robit on the pad: charged through ENTITY_ENERGY.
@@ -1272,9 +1274,9 @@ mod tests {
             fn register(&self, r: &mut dyn Registrar, _: &RegistrationContext) {
                 let first = Arc::clone(&self.first);
                 r.entity_capability(&ENTITY_ENERGY, ROBIT_ENTITY_ID, move |_, entity, _side| {
-                    if entity.id() == 1 {
+                    if entity.id().get() == 1 {
                         Some(Box::new(SharedEnergyHandler(Arc::clone(&first))))
-                    } else if entity.id() == 2 {
+                    } else if entity.id().get() == 2 {
                         Some(Box::new(OveransweringEnergy))
                     } else {
                         None

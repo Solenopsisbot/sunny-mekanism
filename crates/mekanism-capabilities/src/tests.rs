@@ -1610,3 +1610,22 @@ fn merged_tank_enforces_mutual_exclusion_and_roundtrips_update_tag() {
     assert_eq!(merged2.current_type(), CurrentType::Chemical);
     assert_eq!(merged2.chemical_tank().amount_as_long(), 2_000);
 }
+
+#[test]
+fn item_capability_lookup_stays_in_the_requested_level() {
+    let mut host = FakeHost::new();
+    let pos = [4, 64, -2];
+    host.level.block_entity(pos).with_items(1);
+    let level = host.level.level();
+    let other = LevelRef::new(level.epoch(), mod_api::DimensionKey::NETHER);
+    assert!(
+        ITEM_CAP
+            .block_capability_if_loaded(&mut host, level, pos, None)
+            .is_some()
+    );
+    assert!(
+        ITEM_CAP
+            .block_capability_if_loaded(&mut host, other, pos, None)
+            .is_none()
+    );
+}

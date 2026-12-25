@@ -862,6 +862,7 @@ mod tests {
             let uuid = 0x8001_u128;
             host.fake.join(uuid, 80);
             let player = host.fake.player(uuid).unwrap();
+            let player_entity = player.body(&host).expect("joined player body").entity();
             host.player_game_modes.insert(player, GameMode::Survival);
 
             // Start from the half-worn crafted paxel (damage 250).
@@ -929,7 +930,7 @@ mod tests {
                         hand: Hand::Main,
                         hit,
                         player: uuid,
-                        player_entity_id: player.entity().id() as i32,
+                        player_entity_id: player_entity.id().get() as i32,
                         result: &mut result,
                     },
                 );
@@ -1082,6 +1083,9 @@ mod tests {
     }
 
     impl BlockEntityDrawContext for RecordingDraw {
+        fn entity(&mut self, _: &mod_api::GuiEntity) -> Result<(), mod_api::GuiEntityError> {
+            Err(mod_api::GuiEntityError::Unavailable)
+        }
         fn push(&mut self) {}
         fn pop(&mut self) {}
         fn translate(&mut self, _: [f32; 3]) {}

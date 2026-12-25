@@ -1165,6 +1165,7 @@ fn java_oracle_anchors_match_production_four_module_registration() {
         let uuid = 77_u128;
         host.fake.join(uuid, 1);
         let player_ref = host.fake.player(uuid).unwrap();
+        let player_entity = player_ref.body(&host).expect("joined player body").entity();
         host.player_game_modes
             .insert(player_ref, GameMode::Survival);
         let paxel_id = Identifier::parse("mekanismtools:iron_paxel").unwrap();
@@ -1206,7 +1207,7 @@ fn java_oracle_anchors_match_production_four_module_registration() {
                     hand: Hand::Main,
                     hit,
                     player: uuid,
-                    player_entity_id: player_ref.entity().id() as i32,
+                    player_entity_id: player_entity.id().get() as i32,
                     result: &mut result,
                 },
             );

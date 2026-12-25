@@ -574,7 +574,7 @@ mod tests {
                 [0.0, 64.0, 0.0],
                 [0.0, 0.0],
             )
-            .with_player(alex);
+            .with_player(alex.body(&host).expect("command player body"));
 
             // 1. Failed item admission on 2nd item (cap = 1) rolls back 1st item atomically.
             host.give_stack_limit.insert(alex.uuid(), 1);
@@ -684,7 +684,7 @@ mod tests {
                 [10.0, 64.0, 8.0],
                 [0.0, 0.0],
             )
-            .with_player(player);
+            .with_player(player.body(&host).expect("command player body"));
 
             // 1. Refused block write aborts the build transaction, leaving zero blocks written.
             host.refuse_set_block.insert((level, [12, 65, 12]));

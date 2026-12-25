@@ -858,7 +858,6 @@ fn items_below(
     at: [i32; 3],
 ) -> Option<mod_api::Capability<dyn mod_api::ResourceHandler<ItemResource>>> {
     let below = [at[0], at[1] - 1, at[2]];
-    level.in_place(host).then_some(())?;
     level.capability(host, &mod_api::ITEMS, below, Some(Direction::Up))
 }
 
@@ -869,7 +868,6 @@ fn fluids_below(
     at: [i32; 3],
 ) -> Option<mod_api::Capability<dyn mod_api::ResourceHandler<mod_api::FluidResource>>> {
     let below = [at[0], at[1] - 1, at[2]];
-    level.in_place(host).then_some(())?;
     level.capability(host, &FLUIDS, below, Some(Direction::Up))
 }
 
@@ -880,7 +878,6 @@ fn chemicals_below(
     at: [i32; 3],
 ) -> Option<mod_api::Capability<dyn mod_api::ResourceHandler<ChemicalResource>>> {
     let below = [at[0], at[1] - 1, at[2]];
-    level.in_place(host).then_some(())?;
     level.capability(host, &CHEMICALS, below, Some(Direction::Up))
 }
 
@@ -1635,6 +1632,7 @@ impl mod_api::BlockEntityPart for StandalonePart {
     /// omits `mekanism:block_data` from client-bound update tags when no block data is present.
     fn block_entity_update_tag(
         &self,
+        _host: &dyn mod_api::Host,
         event: &mut BlockEntityUpdateTagEvent<'_>,
     ) -> Option<Compound> {
         if self.kind == StandaloneKind::CardboardBox {

@@ -394,6 +394,9 @@ mod tests {
     }
 
     impl BlockEntityDrawContext for BalloonRecordingDraw {
+        fn entity(&mut self, _: &mod_api::GuiEntity) -> Result<(), mod_api::GuiEntityError> {
+            Err(mod_api::GuiEntityError::Unavailable)
+        }
         fn push(&mut self) {}
         fn pop(&mut self) {}
         fn translate(&mut self, _: [f32; 3]) {}
@@ -543,16 +546,17 @@ mod tests {
             let uuid = 0x8002_u128;
             host.fake.join(uuid, 81);
             let player = host.fake.player(uuid).unwrap();
+            let player_entity = player.body(&host).expect("joined player body").entity();
             host.player_game_modes.insert(player, GameMode::Survival);
             host.entity_positions
-                .insert(player.entity(), [0.5, 64.0, 0.5]);
-            host.entity_rotations.insert(player.entity(), [0.0, 0.0]);
+                .insert(player_entity, [0.5, 64.0, 0.5]);
+            host.entity_rotations.insert(player_entity, [0.0, 0.0]);
             host.level_heights.insert(level, (-64, 384));
 
             // Place balloon #1: dark_red latched to oak_fence at [4, 64, 4] via real dispatch_use_on
             // (`ItemBalloon.useOn` latches to a sturdy face when sneaking and 2 air cells sit above).
             let fence_pos = [4, 64, 4];
-            host.sneaking.insert(player.entity(), true);
+            host.sneaking.insert(player_entity, true);
             host.replaceable_states.insert(air);
             host.sim.sturdy_block_positions.insert((level, fence_pos));
             host.block_states_at.insert((level, fence_pos), fence);
@@ -579,7 +583,7 @@ mod tests {
                     hand: Hand::Main,
                     hit: BlockHit::new([4.5, 65.0, 4.5], [0, 1, 0], false),
                     player: uuid,
-                    player_entity_id: player.entity().id() as i32,
+                    player_entity_id: player_entity.id().get() as i32,
                     result: &mut use_on_res,
                 },
             );
@@ -623,7 +627,7 @@ mod tests {
                     stack: &aqua_stack,
                     hand: Hand::Main,
                     player: uuid,
-                    player_entity_id: player.entity().id() as i32,
+                    player_entity_id: player_entity.id().get() as i32,
                     result: &mut use_item_res,
                 },
             );
@@ -1242,7 +1246,7 @@ mod tests {
                 let mut xp_canceled = false;
                 mod_api::dispatch_living_experience_drop(
                     &mut host,
-                    entity.id(),
+                    entity.id().get(),
                     id,
                     None,
                     xp_amount,
@@ -1316,7 +1320,7 @@ mod tests {
             let mut cancel_adult = false;
             mod_api::dispatch_living_conversion_pre(
                 &mut host,
-                skeleton_entity.id(),
+                skeleton_entity.id().get(),
                 "mekanismadditions:baby_skeleton",
                 "minecraft:stray",
                 &mut cancel_adult,

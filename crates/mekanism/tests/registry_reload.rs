@@ -421,16 +421,16 @@ fn built_in_registry_files_decode_through_the_installed_schemas() {
                     (
                         "display_name".to_owned(),
                         DatapackValue::Vanilla(Box::new(DatapackVanillaValue::TextComponent {
-                            text: text.clone(),
+                            text: Box::new(text.clone()),
                         })),
                     ),
                     (
                         "description".to_owned(),
                         DatapackValue::Vanilla(Box::new(DatapackVanillaValue::TextComponent {
-                            text: mod_api::Text::translate(
+                            text: Box::new(mod_api::Text::translate(
                                 format!("{expected_key}.description"),
                                 Vec::new(),
-                            ),
+                            )),
                         })),
                     ),
                     ("color".to_owned(), DatapackValue::Text(color.to_owned())),
@@ -695,13 +695,16 @@ fn supported_module_layers_merge_and_unresolved_partial_removal_is_refused() {
     );
 
     // Java's DataMapHolderSetRemover.java:31-39 iterates the resolved value and drops one member.
-    let context = MapTags(HashMap::from([(
-        "mekanism:extra_modules".to_owned(),
-        vec![
-            "mekanism:laser_dissipation_unit".to_owned(),
-            "mekanism:radiation_shielding_unit".to_owned(),
-        ],
-    )]));
+    let context = MapTags(
+        Identifier::parse("minecraft:item").unwrap(),
+        HashMap::from([(
+            "mekanism:extra_modules".to_owned(),
+            vec![
+                "mekanism:laser_dissipation_unit".to_owned(),
+                "mekanism:radiation_shielding_unit".to_owned(),
+            ],
+        )]),
+    );
     let removed = SupportedModulesDataMap
         .remove_partial(
             &context,
@@ -744,11 +747,29 @@ fn supported_module_layers_merge_and_unresolved_partial_removal_is_refused() {
 }
 
 /// The tags one load resolves, for [`mod_api::DataMapContext`]'s removal reads.
-struct MapTags(HashMap<String, Vec<String>>);
+struct MapTags(Identifier, HashMap<String, Vec<String>>);
 
 impl mod_api::DataMapContext for MapTags {
-    fn tag_members(&self, tag: &Identifier) -> Option<Vec<Identifier>> {
-        self.0.get(tag.as_str()).map(|members| {
+    fn registry(&self) -> &Identifier {
+        &self.0
+    }
+    fn contains_entry(&self, registry: &Identifier, entry: &Identifier) -> bool {
+        match registry.as_str() {
+            "minecraft:item" => entry.as_str() == "minecraft:netherite_helmet",
+            keys::MODULES => matches!(
+                entry.as_str(),
+                "mekanism:energy_unit"
+                    | "mekanism:laser_dissipation_unit"
+                    | "mekanism:radiation_shielding_unit"
+            ),
+            _ => false,
+        }
+    }
+    fn tag_members(&self, registry: &Identifier, tag: &Identifier) -> Option<Vec<Identifier>> {
+        if registry.as_str() != keys::MODULES {
+            return None;
+        }
+        self.1.get(tag.as_str()).map(|members| {
             members
                 .iter()
                 .map(|member| Identifier::parse(member).expect("fixture tag member"))

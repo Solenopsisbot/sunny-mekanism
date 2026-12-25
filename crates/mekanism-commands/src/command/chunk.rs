@@ -325,7 +325,7 @@ fn tell_level(
 fn tell_players(host: &mut dyn ServerHost, level: LevelRef, line: Text) {
     let players = host.players().server_players();
     for player in players {
-        if player.entity().level(host) == Some(level)
+        if player.level(host) == Some(level)
             && let Err(error) = player.tell(host, line.clone())
         {
             log::error!("mekanism: send chunk tracking message to {player:?}: {error:?}");

@@ -300,6 +300,7 @@ struct ModuleCallbacks {
     open: Option<ModuleOpener>,
     tick: Option<ModuleTick>,
     removed: Option<fn(mod_api::BlockEntityRef)>,
+    client_unload: Option<fn(LevelRef, [i32; 3])>,
 }
 
 type ModuleTick = fn(&mut dyn ServerHost, LevelRef, BlockPos, mod_api::BlockEntityRef);
@@ -316,6 +317,12 @@ impl ModuleCasings {
     /// Open a dependent module's formed menus from its existing casing Part.
     pub fn with_opener(mut self, opener: ModuleOpener) -> Self {
         self.1.open = Some(opener);
+        self
+    }
+
+    /// Retire the dependent module's client render state when a casing leaves view.
+    pub fn with_client_unload(mut self, unload: fn(LevelRef, [i32; 3])) -> Self {
+        self.1.client_unload = Some(unload);
         self
     }
 
@@ -563,8 +570,9 @@ fn dispose(host: &mut dyn ServerHost, level: LevelRef, batch: &FormationRejects)
         let _visited = level
             .visit_online_players(host, &mut |player| {
                 if mekanism_util::mekanism::is_playing_mode(host, player)
-                    && player.entity().is_alive(host) == Some(true)
-                    && let Some(pos) = player.entity().position(host)
+                    && let Some(body) = player.body(host)
+                    && body.entity().is_alive(host) == Some(true)
+                    && let Some(pos) = body.entity().position(host)
                 {
                     let distance = (pos[0] - center[0]).powi(2)
                         + (pos[1] - center[1]).powi(2)
@@ -735,6 +743,18 @@ impl mod_api::BlockEntityPart for CasingPart {
         }
     }
 
+    fn block_entity_update_tag(
+        &self,
+        _host: &dyn mod_api::Host,
+        event: &mut mod_api::BlockEntityUpdateTagEvent<'_>,
+    ) -> Option<mod_api::Compound> {
+        LEVELS
+            .lock()
+            .expect("casing levels lock")
+            .get(&event.level)?
+            .update_tag(from_array(event.pos))
+    }
+
     fn block_entity_save_additional(
         &self,
         host: &dyn LevelHost,
@@ -877,13 +897,26 @@ impl mod_api::BlockEntityPart for CasingPart {
         retire(&LEVELS, event.block_entity, event.pos, self.source);
     }
     fn on_chunk_unloaded(&self, host: HostSide<'_>, event: &mut mod_api::OnChunkUnloadedEvent<'_>) {
-        if matches!(host, HostSide::Server(_)) {
-            retire(
+        match host {
+            HostSide::Server(_) => retire(
                 &LEVELS,
                 event.block_entity,
                 from_array(event.pos),
                 self.source,
-            );
+            ),
+            HostSide::Client(_) => {
+                let level = event.block_entity.level();
+                match self.source {
+                    CasingSource::Core(_) => crate::client_fx::with_core_render(|registry| {
+                        registry.remove_multiblock_tile(level, event.pos);
+                    }),
+                    CasingSource::Module(_, callbacks) => {
+                        if let Some(unload) = callbacks.client_unload {
+                            unload(level, event.pos);
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -1014,7 +1047,10 @@ impl mekanism_blocks::TileBehaviour for CasingPart {
         player: mod_api::PlayerRef,
         hand: mod_api::Hand,
     ) -> mod_api::InteractionResult {
-        if player.entity().is_shift_key_down(host) == Some(true) {
+        let Some(body) = player.body(host) else {
+            return mod_api::InteractionResult::Fail;
+        };
+        if body.entity().is_shift_key_down(host) == Some(true) {
             return mod_api::InteractionResult::TryWithEmptyHand;
         }
         if matches!(

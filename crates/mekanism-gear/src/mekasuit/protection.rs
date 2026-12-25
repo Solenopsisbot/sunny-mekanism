@@ -143,7 +143,10 @@ impl CustomModule for InhalationPurificationUnit {
         if !self.beneficial_effects && !self.neutral_effects && !self.harmful_effects {
             return;
         }
-        let Some(living) = crate::damage::living_of(host, player.entity()) else {
+        let Some(body) = player.body(host) else {
+            return;
+        };
+        let Some(living) = crate::damage::living_of(host, body.entity()) else {
             return;
         };
         let usage = Self::tick_energy().max(0) as u32;

@@ -2054,7 +2054,8 @@ mod tests {
             // Both players activate jetpacks; Player A tracks Player B.
             mekanism::player_state().update(player_a.uuid(), GearType::Jetpack, true);
             mekanism::player_state().update(player_b.uuid(), GearType::Jetpack, true);
-            host.trackers.insert(player_b.entity(), vec![player_a]);
+            let entity_b = player_b.body(host).expect("player B body").entity();
+            host.trackers.insert(entity_b, vec![player_a]);
 
             // Player B moves to the Nether!
             host.fake.players.get_mut(player_b.uuid()).unwrap().level = nether_ref;
@@ -2079,7 +2080,7 @@ mod tests {
             // to Player B and closes Player B's container!
             host.fake.payloads.clear();
             assert_eq!(
-                send_player_reset_to_tracking(host, player_b.entity(), player_b.uuid()).unwrap(),
+                send_player_reset_to_tracking(host, entity_b, player_b.uuid()).unwrap(),
                 Ok(1)
             );
             tick_server_end(host);
@@ -2177,10 +2178,11 @@ mod tests {
             );
             let (_, data_b) =
                 mekanism::player_state().update(player_b.uuid(), GearType::ScubaMask, true);
-            host.trackers.insert(player_b.entity(), vec![player_a]);
+            let entity_b = player_b.body(host).expect("player B body").entity();
+            host.trackers.insert(entity_b, vec![player_a]);
             host.fake.payloads.clear();
             assert_eq!(
-                send_player_data_to_tracking(host, player_b.entity(), &data_b).unwrap(),
+                send_player_data_to_tracking(host, entity_b, &data_b).unwrap(),
                 Ok(1)
             );
             assert_eq!(host.fake.payloads[0].id.0, PLAYER_DATA_ID);
@@ -2197,7 +2199,7 @@ mod tests {
             close_block_menu(host, player_b, QIO_DASHBOARD, [21, 64, 20], menu_b3);
             mod_api::dispatch_player_logged_out(host, player_b.uuid(), "PlayerB");
             host.fake.players.get_mut(player_b.uuid()).unwrap().entity = 309; // stale epoch
-            host.trackers.remove(&player_b.entity());
+            host.trackers.remove(&entity_b);
 
             assert!(!mekanism::player_state().is_scuba_mask_on(player_b.uuid()));
             assert!(mekanism::player_state().is_gravitational_modulation_on(player_a.uuid()));

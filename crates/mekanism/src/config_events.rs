@@ -428,7 +428,7 @@ mod tests {
     fn invocation_at(
         level: LevelRef,
         position: [f64; 3],
-        player: Option<PlayerRef>,
+        player: Option<mod_api::PlayerBodyRef>,
         arguments: Vec<(&str, CommandArgumentValue)>,
     ) -> CommandInvocation {
         let mut inv = CommandInvocation::new(
@@ -492,8 +492,9 @@ mod tests {
             let overworld = host.fake.level.level();
             host.fake.players.join(10, 100, overworld);
             let player = host.player(10).expect("player joined");
+            let player_body = player.body(&host).unwrap();
             host.entity_positions
-                .insert(player.entity(), [16.5, 64.0, 16.5]);
+                .insert(player_body.entity(), [16.5, 64.0, 16.5]);
 
             retrogen::server_started(&host);
 
@@ -538,7 +539,7 @@ mod tests {
                 &invocation_at(
                     overworld,
                     [16.5, 64.0, 16.5],
-                    Some(player),
+                    Some(player_body),
                     vec![("magnitude", CommandArgumentValue::Number(10.0))],
                 ),
             )
@@ -556,14 +557,14 @@ mod tests {
                 &invocation_at(
                     overworld,
                     [16.5, 64.0, 16.5],
-                    Some(player),
+                    Some(player_body),
                     vec![("magnitude", CommandArgumentValue::Number(4.0))],
                 ),
             )
             .expect_err("disabled radiation must refuse `/mek radiation addEntity`");
             assert_translated_error(&add_entity_err, "generic.mekanism.stored");
             assert_eq!(
-                manager.try_dose(&host, player.entity()),
+                manager.try_dose(&host, player_body.entity()),
                 Ok(BASELINE_RADIATION)
             );
 
@@ -572,7 +573,7 @@ mod tests {
             radiation.level_tick_post(&mut host, overworld);
             radiation.player_tick_post(&mut host, player);
             assert_eq!(
-                manager.try_dose(&host, player.entity()),
+                manager.try_dose(&host, player_body.entity()),
                 Ok(BASELINE_RADIATION)
             );
 
@@ -626,7 +627,7 @@ mod tests {
                 &invocation_at(
                     overworld,
                     [16.5, 64.0, 16.5],
-                    Some(player),
+                    Some(player_body),
                     vec![("magnitude", CommandArgumentValue::Number(10.0))],
                 ),
             )
@@ -662,18 +663,18 @@ mod tests {
                 &invocation_at(
                     overworld,
                     [16.5, 64.0, 16.5],
-                    Some(player),
+                    Some(player_body),
                     vec![("magnitude", CommandArgumentValue::Number(4.0))],
                 ),
             )
             .expect("addEntity after reload");
             assert_eq!(added_entity, 4_000_000);
             assert_eq!(
-                manager.try_dose(&host, player.entity()),
+                manager.try_dose(&host, player_body.entity()),
                 Ok(4.0 + BASELINE_RADIATION)
             );
             let after_decay = manager
-                .try_decay_dose(&mut host, player.entity())
+                .try_decay_dose(&mut host, player_body.entity())
                 .expect("decay dose");
             assert!(
                 (after_decay - ((4.0 + BASELINE_RADIATION) * 0.5)).abs() < 1e-12,
@@ -691,7 +692,7 @@ mod tests {
                 &mut host,
                 "mek retrogen",
                 &op,
-                &invocation_at(overworld, [64.5, 64.0, 64.5], Some(player), vec![]),
+                &invocation_at(overworld, [64.5, 64.0, 64.5], Some(player_body), vec![]),
             )
             .expect_err("disabled retrogen must refuse");
             assert_translated_error(&retro_err, "command.mekanism.error.retrogen.disabled");
@@ -843,11 +844,13 @@ mod tests {
             host.fake.players.join(1, 10, overworld);
             host.fake.players.join(2, 20, nether);
             let alice = host.player(1).expect("alice");
+            let alice_body = alice.body(&host).unwrap();
             let bob = host.player(2).expect("bob");
+            let bob_body = bob.body(&host).unwrap();
             host.entity_positions
-                .insert(alice.entity(), [16.5, 64.0, 16.5]);
+                .insert(alice_body.entity(), [16.5, 64.0, 16.5]);
             host.entity_positions
-                .insert(bob.entity(), [32.5, 70.0, 32.5]);
+                .insert(bob_body.entity(), [32.5, 70.0, 32.5]);
 
             let op = player_source(alice, PermissionLevel::Gamemasters);
 
@@ -858,7 +861,7 @@ mod tests {
                     &mut host,
                     "mek debug",
                     &op,
-                    &invocation_at(overworld, [16.5, 64.0, 16.5], Some(alice), vec![]),
+                    &invocation_at(overworld, [16.5, 64.0, 16.5], Some(alice_body), vec![]),
                 ),
                 Ok(1)
             );
@@ -868,7 +871,7 @@ mod tests {
                     &mut host,
                     "mek debug",
                     &op,
-                    &invocation_at(overworld, [16.5, 64.0, 16.5], Some(alice), vec![]),
+                    &invocation_at(overworld, [16.5, 64.0, 16.5], Some(alice_body), vec![]),
                 ),
                 Ok(1)
             );
@@ -883,7 +886,7 @@ mod tests {
                     &mut host,
                     "mek testrules",
                     &op,
-                    &invocation_at(overworld, [16.5, 64.0, 16.5], Some(alice), vec![]),
+                    &invocation_at(overworld, [16.5, 64.0, 16.5], Some(alice_body), vec![]),
                 ),
                 Ok(1)
             );
@@ -911,7 +914,7 @@ mod tests {
                     &invocation_at(
                         overworld,
                         [16.5, 64.0, 16.5],
-                        Some(alice),
+                        Some(alice_body),
                         vec![("location", CommandArgumentValue::Vec3([100.0, 72.0, -40.0]))],
                     ),
                 ),
@@ -923,7 +926,7 @@ mod tests {
                     &mut host,
                     "mek tpop",
                     &op,
-                    &invocation_at(overworld, [100.5, 72.0, -39.5], Some(alice), vec![]),
+                    &invocation_at(overworld, [100.5, 72.0, -39.5], Some(alice_body), vec![]),
                 ),
                 Ok(1)
             );
@@ -932,7 +935,7 @@ mod tests {
                 &mut host,
                 "mek tpop",
                 &op,
-                &invocation_at(overworld, [16.5, 64.0, 16.5], Some(alice), vec![]),
+                &invocation_at(overworld, [16.5, 64.0, 16.5], Some(alice_body), vec![]),
             )
             .expect_err("empty tp stack must refuse");
             assert_translated_error(&empty_pop, "command.mekanism.error.tpop.empty");
@@ -949,7 +952,7 @@ mod tests {
                     &mut host,
                     "mek chunk watch",
                     &op,
-                    &invocation_at(overworld, [16.5, 64.0, 16.5], Some(alice), vec![]),
+                    &invocation_at(overworld, [16.5, 64.0, 16.5], Some(alice_body), vec![]),
                 ),
                 Ok(1)
             );
@@ -973,7 +976,7 @@ mod tests {
                     &mut host,
                     "mek chunk flush",
                     &op,
-                    &invocation_at(overworld, [16.5, 64.0, 16.5], Some(alice), vec![]),
+                    &invocation_at(overworld, [16.5, 64.0, 16.5], Some(alice_body), vec![]),
                 ),
                 Ok(1)
             );
@@ -989,7 +992,7 @@ mod tests {
                     &mut host,
                     "mek chunk flush",
                     &op,
-                    &invocation_at(overworld, [16.5, 64.0, 16.5], Some(alice), vec![]),
+                    &invocation_at(overworld, [16.5, 64.0, 16.5], Some(alice_body), vec![]),
                 ),
                 Ok(1)
             );
@@ -1001,7 +1004,7 @@ mod tests {
                     &mut host,
                     "mek chunk unwatch",
                     &op,
-                    &invocation_at(overworld, [16.5, 64.0, 16.5], Some(alice), vec![]),
+                    &invocation_at(overworld, [16.5, 64.0, 16.5], Some(alice_body), vec![]),
                 ),
                 Ok(1)
             );
@@ -1011,7 +1014,7 @@ mod tests {
                     &mut host,
                     "mek chunk watch",
                     &op,
-                    &invocation_at(overworld, [48.5, 64.0, 48.5], Some(alice), vec![]),
+                    &invocation_at(overworld, [48.5, 64.0, 48.5], Some(alice_body), vec![]),
                 ),
                 Ok(1)
             );
@@ -1020,7 +1023,7 @@ mod tests {
                     &mut host,
                     "mek chunk clear",
                     &op,
-                    &invocation_at(overworld, [48.5, 64.0, 48.5], Some(alice), vec![]),
+                    &invocation_at(overworld, [48.5, 64.0, 48.5], Some(alice_body), vec![]),
                 ),
                 Ok(1)
             );
@@ -1036,7 +1039,7 @@ mod tests {
                     &invocation_at(
                         overworld,
                         [0.0, 64.0, 0.0],
-                        Some(alice),
+                        Some(alice_body),
                         vec![
                             ("magnitude", CommandArgumentValue::Number(5.0)),
                             ("location", CommandArgumentValue::Vec3([48.5, 64.0, 48.5])),
@@ -1054,7 +1057,7 @@ mod tests {
                     &invocation_at(
                         overworld,
                         [0.0, 64.0, 0.0],
-                        Some(alice),
+                        Some(alice_body),
                         vec![
                             ("magnitude", CommandArgumentValue::Number(12.0)),
                             ("location", CommandArgumentValue::Vec3([48.5, 64.0, 48.5])),
@@ -1080,7 +1083,7 @@ mod tests {
                     &invocation_at(
                         overworld,
                         [0.0, 64.0, 0.0],
-                        Some(alice),
+                        Some(alice_body),
                         vec![
                             ("location", CommandArgumentValue::Vec3([48.5, 64.0, 48.5])),
                             ("dimension", CommandArgumentValue::Dimension(nether)),
@@ -1099,11 +1102,14 @@ mod tests {
                     &invocation_at(
                         overworld,
                         [0.0, 64.0, 0.0],
-                        Some(alice),
+                        Some(alice_body),
                         vec![
                             (
                                 "targets",
-                                CommandArgumentValue::Entities(vec![alice.entity(), bob.entity()]),
+                                CommandArgumentValue::Entities(vec![
+                                    alice_body.entity(),
+                                    bob_body.entity()
+                                ]),
                             ),
                             ("magnitude", CommandArgumentValue::Number(1.0)),
                         ],
@@ -1119,11 +1125,11 @@ mod tests {
                     &invocation_at(
                         overworld,
                         [0.0, 64.0, 0.0],
-                        Some(alice),
+                        Some(alice_body),
                         vec![
                             (
                                 "targets",
-                                CommandArgumentValue::Entities(vec![alice.entity()])
+                                CommandArgumentValue::Entities(vec![alice_body.entity()])
                             ),
                             ("magnitude", CommandArgumentValue::Number(2.5)),
                         ],
@@ -1132,13 +1138,17 @@ mod tests {
                 Ok(1)
             );
             assert!(
-                (manager.try_dose(&host, alice.entity()).expect("alice dose")
+                (manager
+                    .try_dose(&host, alice_body.entity())
+                    .expect("alice dose")
                     - (3.5 + BASELINE_RADIATION))
                     .abs()
                     < 1e-12
             );
             assert!(
-                (manager.try_dose(&host, bob.entity()).expect("bob dose")
+                (manager
+                    .try_dose(&host, bob_body.entity())
+                    .expect("bob dose")
                     - (1.0 + BASELINE_RADIATION))
                     .abs()
                     < 1e-12
@@ -1153,11 +1163,11 @@ mod tests {
                     &invocation_at(
                         overworld,
                         [0.0, 64.0, 0.0],
-                        Some(alice),
+                        Some(alice_body),
                         vec![
                             (
                                 "targets",
-                                CommandArgumentValue::Entities(vec![alice.entity()])
+                                CommandArgumentValue::Entities(vec![alice_body.entity()])
                             ),
                             ("magnitude", CommandArgumentValue::Number(1.5)),
                         ],
@@ -1166,7 +1176,9 @@ mod tests {
                 Ok(1)
             );
             assert!(
-                (manager.try_dose(&host, alice.entity()).expect("alice dose")
+                (manager
+                    .try_dose(&host, alice_body.entity())
+                    .expect("alice dose")
                     - (2.0 + BASELINE_RADIATION))
                     .abs()
                     < 1e-12
@@ -1181,21 +1193,24 @@ mod tests {
                     &invocation_at(
                         overworld,
                         [0.0, 64.0, 0.0],
-                        Some(alice),
+                        Some(alice_body),
                         vec![(
                             "targets",
-                            CommandArgumentValue::Entities(vec![alice.entity(), bob.entity()]),
+                            CommandArgumentValue::Entities(vec![
+                                alice_body.entity(),
+                                bob_body.entity()
+                            ]),
                         )],
                     ),
                 ),
                 Ok(2)
             );
             assert_eq!(
-                manager.try_dose(&host, alice.entity()),
+                manager.try_dose(&host, alice_body.entity()),
                 Ok(BASELINE_RADIATION)
             );
             assert_eq!(
-                manager.try_dose(&host, bob.entity()),
+                manager.try_dose(&host, bob_body.entity()),
                 Ok(BASELINE_RADIATION)
             );
 
@@ -1205,7 +1220,7 @@ mod tests {
                     &mut host,
                     "mek radiation removeAll",
                     &op,
-                    &invocation_at(overworld, [0.0, 64.0, 0.0], Some(alice), vec![]),
+                    &invocation_at(overworld, [0.0, 64.0, 0.0], Some(alice_body), vec![]),
                 ),
                 Ok(1)
             );
@@ -1231,8 +1246,9 @@ mod tests {
             let unloaded_end = LevelRef::new(overworld.epoch(), DimensionKey::END);
             host.fake.players.join(5, 50, overworld);
             let player = host.player(5).expect("player");
+            let player_body = player.body(&host).unwrap();
             host.entity_positions
-                .insert(player.entity(), [16.5, 64.0, 16.5]);
+                .insert(player_body.entity(), [16.5, 64.0, 16.5]);
             host.resident_chunks.insert((overworld, [2, 2]));
             host.unloaded_chunks.insert((overworld, [4, 4]));
 
@@ -1265,7 +1281,7 @@ mod tests {
                         &mut host,
                         usage,
                         &non_op,
-                        &invocation_at(overworld, [16.5, 64.0, 16.5], Some(player), args),
+                        &invocation_at(overworld, [16.5, 64.0, 16.5], Some(player_body), args),
                     )
                     .expect_err("non-op must be refused");
                     assert_translated_error(&err, "command.unknown.command");
@@ -1284,7 +1300,7 @@ mod tests {
                 Ok(BASELINE_RADIATION)
             );
             assert_eq!(
-                manager.try_dose(&host, player.entity()),
+                manager.try_dose(&host, player_body.entity()),
                 Ok(BASELINE_RADIATION)
             );
             assert!(host.fake.commands.feedback.is_empty());
@@ -1298,7 +1314,7 @@ mod tests {
                 &invocation_at(
                     overworld,
                     [16.5, 64.0, 16.5],
-                    Some(player),
+                    Some(player_body),
                     vec![
                         ("magnitude", CommandArgumentValue::Number(9.0)),
                         ("location", CommandArgumentValue::Vec3([68.5, 64.0, 68.5])),
@@ -1314,7 +1330,7 @@ mod tests {
                 &invocation_at(
                     overworld,
                     [16.5, 64.0, 16.5],
-                    Some(player),
+                    Some(player_body),
                     vec![("location", CommandArgumentValue::Vec3([68.5, 64.0, 68.5]))],
                 ),
             )
@@ -1333,7 +1349,7 @@ mod tests {
                 &invocation_at(
                     overworld,
                     [16.5, 64.0, 16.5],
-                    Some(player),
+                    Some(player_body),
                     vec![
                         ("magnitude", CommandArgumentValue::Number(9.0)),
                         ("location", CommandArgumentValue::Vec3([16.5, 64.0, 16.5])),
@@ -1348,6 +1364,7 @@ mod tests {
             //    and pushes nothing to the tp stack.
             host.fake.players.join(999, 99, overworld);
             let unpositioned = host.player(999).expect("unpositioned player");
+            let unpositioned_body = unpositioned.body(&host).unwrap();
             let unpositioned_op = player_source(unpositioned, PermissionLevel::Gamemasters);
             let missing_player = run_registered(
                 &mut host,
@@ -1356,7 +1373,7 @@ mod tests {
                 &invocation_at(
                     overworld,
                     [16.5, 64.0, 16.5],
-                    Some(unpositioned),
+                    Some(unpositioned_body),
                     vec![("location", CommandArgumentValue::Vec3([10.0, 70.0, 10.0]))],
                 ),
             )
@@ -1374,7 +1391,7 @@ mod tests {
                 &invocation_at(
                     overworld,
                     [16.5, 64.0, 16.5],
-                    Some(player),
+                    Some(player_body),
                     vec![("magnitude", CommandArgumentValue::Number(5.0))],
                 ),
             )
@@ -1392,7 +1409,7 @@ mod tests {
                 &mut host,
                 "mek retrogen",
                 &op,
-                &invocation_at(overworld, [16.5, 64.0, 16.5], Some(player), vec![]),
+                &invocation_at(overworld, [16.5, 64.0, 16.5], Some(player_body), vec![]),
             )
             .expect_err("disabled retrogen must refuse");
             assert_translated_error(&retro_disabled, "command.mekanism.error.retrogen.disabled");
@@ -1457,9 +1474,10 @@ mod tests {
             let level_a = host_a.fake.level.level();
             host_a.fake.players.join(701, 71, level_a);
             let player_a = host_a.player(701).expect("player A");
+            let player_a_body = player_a.body(&host_a).unwrap();
             host_a
                 .entity_positions
-                .insert(player_a.entity(), [16.5, 64.0, 16.5]);
+                .insert(player_a_body.entity(), [16.5, 64.0, 16.5]);
 
             notify_world_load(registered, &config_dir, None);
 
@@ -1485,7 +1503,7 @@ mod tests {
                     &mut host_a,
                     "mek chunk watch",
                     &op_a,
-                    &invocation_at(level_a, [16.5, 64.0, 16.5], Some(player_a), vec![]),
+                    &invocation_at(level_a, [16.5, 64.0, 16.5], Some(player_a_body), vec![]),
                 ),
                 Ok(1)
             );
@@ -1497,7 +1515,7 @@ mod tests {
                     &invocation_at(
                         level_a,
                         [16.5, 64.0, 16.5],
-                        Some(player_a),
+                        Some(player_a_body),
                         vec![("magnitude", CommandArgumentValue::Number(2.0))],
                     ),
                 ),

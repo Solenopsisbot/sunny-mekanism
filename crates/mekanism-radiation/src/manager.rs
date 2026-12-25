@@ -214,12 +214,7 @@ impl RadiationManagerImpl {
         level: LevelRef,
         read: impl FnOnce(&LevelRadiationData) -> R,
     ) -> Result<Option<R>, RadiationReadError> {
-        let current = if host.is_client_side() {
-            host.level(host.dimension()) == Some(level)
-        } else {
-            level.in_place(host)
-        };
-        if !current {
+        if host.level(host.dimension()) != Some(level) {
             // GAP(B9): Sunrise's immutable `AttachmentKey::read(..., Holder::Level, ...)` reads
             // only the in-place level. Named-level reads require `&mut dyn ServerHost`
             // (`LevelRef::get_existing_attachment`). See docs/gaps/port-p59.md.
@@ -382,10 +377,13 @@ impl RadiationManagerImpl {
         let Some(send) = self.sender.get() else {
             return;
         };
-        let Some(level) = player.level(host) else {
+        let Some(body) = player.body(host) else {
             return;
         };
-        let Some([x, y, z]) = player.entity().block_position(host) else {
+        let Some(level) = body.entity().level(host) else {
+            return;
+        };
+        let Some([x, y, z]) = body.entity().block_position(host) else {
             return;
         };
         let Ok(reading) = level
@@ -561,7 +559,7 @@ impl RadiationManagerImpl {
         let living = host.living(entity)?;
         Some(match living.player(host) {
             Some(player) => Holder::Player(player.uuid()),
-            None => Holder::Entity(entity.id()),
+            None => Holder::Entity(entity.id().get()),
         })
     }
 

@@ -1272,6 +1272,7 @@ pub fn declare_container(
     registrar.block_container(
         &block,
         mod_api::ModContainer {
+            items_path: Vec::new(),
             slots,
             faces,
             inputs,

@@ -1081,7 +1081,11 @@ mod tests {
                 .join(uuid, entity_id, self.level)
                 .set_game_mode(GameMode::Survival);
             let player = self.host.player(uuid).expect("joined player");
-            self.host.entity_positions.insert(player.entity(), pos);
+            let entity = player
+                .body(&self.host)
+                .expect("joined player body")
+                .entity();
+            self.host.entity_positions.insert(entity, pos);
             self.host
                 .online_players
                 .entry(self.level)
@@ -1122,7 +1126,10 @@ mod tests {
                 ),
                 Hand::Main,
                 held.as_ref(),
-                (player.uuid(), player.entity().id() as i32),
+                (
+                    player.uuid(),
+                    player.body(&self.host)?.entity().id().get() as i32,
+                ),
                 false,
             );
             let mut result = None;

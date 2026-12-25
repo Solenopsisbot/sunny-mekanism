@@ -125,7 +125,7 @@ pub fn geothermal_charge_at(
     rate: i32,
     installed: usize,
 ) -> Option<i32> {
-    let wearer = player.entity();
+    let wearer = player.body(host)?.entity();
     let height = leg_height(wearer.is_crouching(host)?);
     let on_fire = wearer.is_on_fire(host)?;
     let fluids = get_fluids_in(host, level, wearer, height, |mut bounds, height| {

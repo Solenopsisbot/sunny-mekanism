@@ -460,7 +460,7 @@ impl mod_api::EntityPart for ObsidianTntPart {
         let Some(level) = entity.level(host) else {
             return;
         };
-        let holder = mod_api::Holder::Entity(entity.id());
+        let holder = mod_api::Holder::Entity(entity.id().get());
         let saved = match self
             .state
             .get_existing(host, holder, |value| value.copied())
@@ -578,7 +578,7 @@ fn prime_obsidian_tnt_entity(
             fuse,
             blast_radius: options.defaults.blast_radius,
         };
-        if let Err(error) = key.set(host, mod_api::Holder::Entity(entity.id()), state) {
+        if let Err(error) = key.set(host, mod_api::Holder::Entity(entity.id().get()), state) {
             log::error!("Setting primed obsidian TNT state failed: {error:?}");
         }
     }
@@ -701,6 +701,7 @@ impl ObsidianTntBlockPart {
                 return Some(InteractionResult::Fail);
             }
         }
+        let entity = player.body(host)?.entity();
         let abilities = player.abilities(host);
         // `BlockObsidianTNT.java:87-89`: adventure players cannot ignite without `can_break`.
         if abilities.is_some_and(|a| !a.may_build) {
@@ -719,7 +720,7 @@ impl ObsidianTntBlockPart {
                 game_event: Some((
                     "minecraft:prime_fuse",
                     GameEventContext {
-                        source_entity: Some(player.entity()),
+                        source_entity: Some(entity),
                         affected_state: None,
                     },
                 )),
@@ -731,7 +732,7 @@ impl ObsidianTntBlockPart {
         // `bool` reports whether the block cell changed; entity was already primed above.
         let _ = level.remove_block(host, click.pos, false);
         let infinite = abilities.is_some_and(|a| a.instabuild);
-        if !infinite && let Some(living) = host.living(player.entity()) {
+        if !infinite && let Some(living) = host.living(entity) {
             match ignition {
                 IgnitionItem::FlintAndSteel => {
                     match stack.hurt_and_break(host, level, 1, Some(player)) {
@@ -1193,6 +1194,11 @@ mod fuse_tests {
         impl Backend for TntHost {}
         impl BackendMut for TntHost {}
 
+        impl mod_api::prelude::EntitiesBackend for TntHost {
+            fn player_body(&self, player: PlayerRef) -> Option<mod_api::PlayerBodyRef> {
+                player.body(&self.fake)
+            }
+        }
         impl mod_api::prelude::EntitiesHost for TntHost {
             fn level(&self, dim: &str) -> Option<LevelRef> {
                 mod_api::prelude::EntitiesHost::level(&self.fake, dim)
@@ -1413,6 +1419,7 @@ mod fuse_tests {
         mod_api::impl_backend_areas!(
             TntHost,
             except(
+                entities,
                 entity_identity,
                 entity_position,
                 keys,
@@ -1624,7 +1631,7 @@ mod fuse_tests {
             let stored = state_key
                 .get(
                     &mut host,
-                    mod_api::Holder::Entity(primed_entity.id()),
+                    mod_api::Holder::Entity(primed_entity.id().get()),
                     |s| *s,
                 )
                 .unwrap();
@@ -1661,9 +1668,11 @@ mod fuse_tests {
             assert_eq!(host.spawned.len(), 2);
             let chain_entity = host.spawned[1].3;
             let chain_state = state_key
-                .get(&mut host, mod_api::Holder::Entity(chain_entity.id()), |s| {
-                    *s
-                })
+                .get(
+                    &mut host,
+                    mod_api::Holder::Entity(chain_entity.id().get()),
+                    |s| *s,
+                )
                 .unwrap();
             assert_eq!(chain_state.blast_radius, 16.5);
             assert!(chain_state.fuse < custom_defaults.fuse);

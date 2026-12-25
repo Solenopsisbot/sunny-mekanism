@@ -282,15 +282,31 @@ mod tests {
     use super::*;
 
     /// A load with no tags: these values name entries directly, so nothing needs expanding.
-    struct NoTags;
+    struct NoTags(Identifier);
     impl mod_api::DataMapContext for NoTags {
-        fn tag_members(&self, _: &Identifier) -> Option<Vec<Identifier>> {
+        fn registry(&self) -> &Identifier {
+            &self.0
+        }
+        fn contains_entry(&self, registry: &Identifier, entry: &Identifier) -> bool {
+            match registry.as_str() {
+                "minecraft:item" => entry.as_str() == "mekanism:mekasuit_bodyarmor",
+                crate::entry::registry_keys::MODULES => matches!(
+                    entry.as_str(),
+                    "mekanism:jetpack_unit"
+                        | "mekanism:energy_unit"
+                        | "mekanism:charge_distribution_unit"
+                ),
+                _ => false,
+            }
+        }
+        fn tag_members(&self, _: &Identifier, _: &Identifier) -> Option<Vec<Identifier>> {
             None
         }
     }
 
     #[test]
     fn holder_set_merge_and_partial_remove_deduplicate_and_empty_to_none() {
+        let context = NoTags(Identifier::parse("minecraft:item").unwrap());
         let entry = Identifier::parse("mekanism:mekasuit_bodyarmor").unwrap();
         let a = Tag::List(vec![
             Tag::String("mekanism:jetpack_unit".into()),
@@ -300,7 +316,7 @@ mod tests {
             Tag::String("mekanism:energy_unit".into()),
             Tag::String("mekanism:charge_distribution_unit".into()),
         ]);
-        let merged = merge_holder_set_tags(&NoTags, &entry, &a, &b).unwrap();
+        let merged = merge_holder_set_tags(&context, &entry, &a, &b).unwrap();
         assert_eq!(
             merged,
             Tag::List(vec![
@@ -315,7 +331,7 @@ mod tests {
             "values".into(),
             Tag::List(vec![Tag::String("mekanism:energy_unit".into())]),
         );
-        let reduced = remove_holder_set_tags(&NoTags, &entry, &merged, &Tag::Compound(remover))
+        let reduced = remove_holder_set_tags(&context, &entry, &merged, &Tag::Compound(remover))
             .unwrap()
             .expect("two modules remain");
         assert_eq!(
@@ -326,7 +342,7 @@ mod tests {
             ])
         );
 
-        let cleared = remove_holder_set_tags(&NoTags, &entry, &reduced, &reduced).unwrap();
+        let cleared = remove_holder_set_tags(&context, &entry, &reduced, &reduced).unwrap();
         assert_eq!(cleared, None);
     }
 }

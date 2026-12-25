@@ -116,7 +116,7 @@ impl mod_api::ItemPart for ItemCraftingFormula {
             HostSide::Client(host) => &**host,
         };
         let player = reader.player(event.player)?;
-        if !player.entity().is_shift_key_down(reader)? {
+        if !player.body(reader)?.entity().is_shift_key_down(reader)? {
             return Some(InteractionResult::Pass);
         }
         if let HostSide::Server(host) = side {

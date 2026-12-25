@@ -177,6 +177,6 @@ fn pickup_keeps_first_reachable_drop_at_the_shortest_distance() {
         candidates.push((fake.host.entity(id).unwrap(), [x, 0., 0.], x * x));
     }
     let nearest = nearest_reachable(&mut GoalContext::new(&mut fake), candidates).unwrap();
-    assert_eq!(nearest.id(), 12);
+    assert_eq!(nearest.id().get(), 12);
     assert!(fake.moves.is_empty());
 }

@@ -292,11 +292,12 @@ impl mod_api::ItemPart for WalkieTalkiePart {
             mod_api::HostSide::Client(host) => &**host,
         };
         let player = reader.player(event.player)?;
-        if !player.entity().is_shift_key_down(reader)? {
+        let entity = player.body(reader)?.entity();
+        if !entity.is_shift_key_down(reader)? {
             return None;
         }
         if let mod_api::HostSide::Server(host) = side {
-            let living = host.living(player.entity())?;
+            let living = host.living(entity)?;
             let mut stack = event.stack.clone();
             let data = read(&stack).toggled();
             if let Err(error) = write_checked(&mut stack, data) {
@@ -320,8 +321,7 @@ impl mod_api::ItemPart for WalkieTalkiePart {
         _: &dyn mod_api::ClientHost,
         event: &mut mod_api::ShouldCauseReequipAnimationEvent<'_>,
     ) {
-        event.reequip =
-            event.slot_changed || event.old.is_none_or(|old| old.item() != event.stack.item());
+        event.reequip = event.slot_changed || event.old.item() != event.stack.item();
     }
 
     /// `WalkieData.addToTooltip` (`ItemWalkieTalkie.java:92-98`): shows ON/OFF, the DarkAqua
@@ -600,7 +600,12 @@ mod tests {
         mod_api::impl_host_areas!(WalkieHost, except(players, living));
         mod_api::impl_server_host_areas!(WalkieHost, except());
         mod_api::impl_client_host_areas!(WalkieHost, except());
-        mod_api::impl_backend_areas!(WalkieHost, except(entity_stance));
+        impl mod_api::prelude::EntitiesBackend for WalkieHost {
+            fn player_body(&self, player: PlayerRef) -> Option<mod_api::PlayerBodyRef> {
+                player.body(&self.fake)
+            }
+        }
+        mod_api::impl_backend_areas!(WalkieHost, except(entities, entity_stance));
         mod_api::impl_backend_mut_areas!(WalkieHost, except(living));
 
         let keys = std::sync::Arc::new(std::sync::Mutex::new(
@@ -638,24 +643,27 @@ mod tests {
                 hand: Hand::Main,
             };
 
-            // 1. Non-sneaking right-click passes without toggling.
-            host.sneaking = false;
-            let mut result = None;
-            mod_api::dispatch_use_item(
-                HostSide::Server(&mut host),
-                mod_api::calls::UseItemCall {
-                    stack: &initial,
-                    hand: Hand::Main,
-                    player: 0xCAFE,
-                    player_entity_id: 1,
-                    result: &mut result,
-                },
-            );
-            assert_eq!(result, None);
-            assert_eq!(
-                read(host.hand_stack.as_ref().unwrap()),
-                WalkieData::new(3, false)
-            );
+            // A sneaking player whose body has gone away cannot toggle the held stack.
+            for (sneaking, body_id) in [(true, 0), (false, 1)] {
+                host.fake.players.get_mut(0xCAFE).unwrap().entity = body_id;
+                host.sneaking = sneaking;
+                let mut result = None;
+                mod_api::dispatch_use_item(
+                    HostSide::Server(&mut host),
+                    mod_api::calls::UseItemCall {
+                        stack: &initial,
+                        hand: Hand::Main,
+                        player: 0xCAFE,
+                        player_entity_id: 1,
+                        result: &mut result,
+                    },
+                );
+                assert_eq!(result, None);
+                assert_eq!(
+                    read(host.hand_stack.as_ref().unwrap()),
+                    WalkieData::new(3, false)
+                );
+            }
 
             // 2. While off, change_mode is a no-op (`ItemWalkieTalkie.java:63`).
             assert_eq!(
@@ -697,8 +705,9 @@ mod tests {
             mod_api::dispatch_should_cause_reequip_animation(
                 &host,
                 &updated,
-                Some(&initial),
+                &initial,
                 Hand::Main,
+                mod_api::EquipmentSlot::MainHand,
                 false,
                 &mut reequip,
             );
@@ -708,8 +717,9 @@ mod tests {
             mod_api::dispatch_should_cause_reequip_animation(
                 &host,
                 &updated,
-                Some(&initial),
+                &initial,
                 Hand::Main,
+                mod_api::EquipmentSlot::MainHand,
                 true,
                 &mut reequip,
             );
@@ -719,9 +729,10 @@ mod tests {
             let mut reequip = false;
             mod_api::dispatch_should_cause_reequip_animation(
                 &host,
+                &other,
                 &updated,
-                Some(&other),
                 Hand::Main,
+                mod_api::EquipmentSlot::MainHand,
                 false,
                 &mut reequip,
             );

@@ -8,7 +8,7 @@ use mekanism_api::text::{EnumColor, HasTextComponent, LangEntry, TextArg};
 use mekanism_util::text::OnOff;
 use mod_api::{
     Command, CommandInvocation, CommandSource, GameRuleValue, Identifier, PermissionLevel,
-    PlayerRef, RegisterCommandsEvent, ServerHost, Text,
+    PlayerBodyRef, RegisterCommandsEvent, ServerHost, Text,
 };
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex, MutexGuard};
@@ -63,9 +63,9 @@ pub fn tp_stack_len(player_uuid: u128) -> usize {
 
 /// The player a command executes as, or vanilla's `permissions.requires.player` failure
 /// (`CommandSourceStack.getPlayerOrException`).
-pub(crate) fn require_player(command: &CommandInvocation) -> Result<PlayerRef, Box<Text>> {
+pub(crate) fn require_player(command: &CommandInvocation) -> Result<PlayerBodyRef, Box<Text>> {
     command
-        .player()
+        .player_body()
         .ok_or_else(|| Box::new(Text::translate("permissions.requires.player", Vec::new())))
 }
 

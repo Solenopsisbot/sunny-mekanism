@@ -407,6 +407,7 @@ fn register_simple_menus(registrar: &mut dyn Registrar) {
         registrar.block_container(
             &block,
             mod_api::ModContainer {
+                items_path: Vec::new(),
                 slots: menu.layout.slots as usize,
                 menu: Some(id.clone()),
                 ..Default::default()

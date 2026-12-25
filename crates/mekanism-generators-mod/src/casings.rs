@@ -67,12 +67,17 @@ pub(crate) fn register(r: &mut dyn mod_api::Registrar, casings: &ModuleCasings, 
         r.block_container(
             &block,
             mod_api::ModContainer {
+                items_path: Vec::new(),
                 menu: Some(gui.container.clone()),
                 ..Default::default()
             },
         );
     }
-    let mut casings = casings.clone();
+    let mut casings = casings.clone().with_client_unload(|level, pos| {
+        mekanism_generators_client::render::dispatch::with_registry(|registry| {
+            registry.remove_tile(level, pos);
+        });
+    });
     match decl.name {
         ids::FISSION_REACTOR_LOGIC_ADAPTER_BLOCK => {
             casings = casings.with_adapter_lifecycle(
@@ -306,6 +311,14 @@ mod tests {
                     let data = |residents: &LevelCasings, pos| {
                         residents.formed(grid.block_entity(pos).unwrap(), pos, id)
                     };
+                    // A chunk sent after formation but before the first controller tick
+                    // advertises the structure without claiming a render master.
+                    let tag = residents.update_tag(controller).unwrap();
+                    assert_eq!(
+                        tag.get(&"has_structure".into()),
+                        Some(&mod_api::Tag::Byte(1))
+                    );
+                    assert_eq!(tag.get(&"rendering".into()), Some(&mod_api::Tag::Byte(0)));
                     let master = data(&residents, controller).unwrap();
                     let valve = data(&residents, port).unwrap();
                     assert!(Arc::ptr_eq(&master, &valve));
@@ -372,6 +385,12 @@ mod tests {
                     );
                     let broken = BlockPos::new(0, 2, 2);
                     assert!(residents.remove(grid.block_entity(broken).unwrap(), broken));
+                    assert!(residents.update_tag(broken).is_none());
+                    let tag = residents.update_tag(controller).unwrap();
+                    assert_eq!(
+                        tag.get(&"has_structure".into()),
+                        Some(&mod_api::Tag::Byte(0))
+                    );
                     assert!(data(&residents, controller).is_none());
                     assert!(data(&residents, port).is_none());
                     assert!(!master.lock().unwrap().base().is_formed());
@@ -1545,7 +1564,7 @@ mod tests {
                 reactor.set_burning(true);
             }
             host.fake.players.join(999, 999, level);
-            let victim = host.player(999).unwrap().entity();
+            let victim = host.player(999).unwrap().body(&host.fake).unwrap().entity();
             host.entity_positions.insert(victim, [2.5, 2.5, 2.5]);
             host.entity_boxes
                 .insert(victim, [[2.1, 2.1, 2.1], [2.9, 2.9, 2.9]]);

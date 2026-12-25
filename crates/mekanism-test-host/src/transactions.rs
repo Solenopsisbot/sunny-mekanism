@@ -8,7 +8,7 @@ use sunrise_mod_runtime::attachments::{self, AttachmentAccess, Attachments};
 
 pub(crate) fn holder_key(holder: AttachmentHolder) -> Holder {
     match holder {
-        AttachmentHolder::Entity(entity) => Holder::Entity(entity.id()),
+        AttachmentHolder::Entity(entity) => Holder::Entity(entity.id().get()),
         AttachmentHolder::Player(player) => Holder::Player(player.uuid()),
         AttachmentHolder::BlockEntity(entity) => Holder::BlockEntity(entity.fields().position),
         AttachmentHolder::Chunk(chunk) => Holder::Chunk(chunk.pos()),
@@ -32,7 +32,6 @@ struct Tables {
     triggered_criteria: Vec<(u128, Identifier)>,
     player_messages: Vec<(u128, Text)>,
     chat_messages: HashMap<PlayerRef, Vec<Text>>,
-    level_attachments: HashMap<LevelRef, Attachments>,
     holder_attachments: HashMap<Holder, Attachments>,
     entity_positions: HashMap<EntityRef, [f64; 3]>,
     entity_rotations: HashMap<EntityRef, [f32; 2]>,
@@ -82,7 +81,6 @@ impl Tables {
             triggered_criteria: host.triggered_criteria.clone(),
             player_messages: host.player_messages.clone(),
             chat_messages: host.chat_messages.clone(),
-            level_attachments: host.fake.level_attachments.clone(),
             holder_attachments: host.holder_attachments.clone(),
             entity_positions: host.entity_positions.clone(),
             entity_rotations: host.entity_rotations.clone(),
@@ -131,7 +129,6 @@ impl Tables {
         host.triggered_criteria = saved.triggered_criteria;
         host.player_messages = saved.player_messages;
         host.chat_messages = saved.chat_messages;
-        host.fake.level_attachments = saved.level_attachments;
         // Restore existing holders in place so their `AttachmentIndex` registrations stay live.
         host.holder_attachments
             .retain(|key, _| saved.holder_attachments.contains_key(key));
@@ -180,30 +177,33 @@ impl Tables {
 type FakeParts = (
     FakePlayers,
     FakeLevel,
-    Vec<FakePayload>,
     FakeMenus,
-    sunrise_mod_runtime::attachments::Attachments,
+    Vec<FakePayload>,
+    Attachments,
+    HashMap<LevelRef, Attachments>,
 );
 
 fn fake_parts(host: &TestHost) -> FakeParts {
     (
         host.fake.players.clone(),
         host.fake.level.clone(),
-        host.fake.payloads.clone(),
         host.fake.menus.clone(),
+        host.fake.payloads.clone(),
         host.fake.attachments.clone(),
+        host.fake.level_attachments.clone(),
     )
 }
 
 fn restore_fake_parts(
     host: &mut TestHost,
-    (players, level, payloads, menus, attachments): FakeParts,
+    (players, level, menus, payloads, attachments, level_attachments): FakeParts,
 ) {
     host.fake.players = players;
     host.fake.level = level;
     host.fake.payloads = payloads;
     host.fake.menus = menus;
     host.fake.attachments.replace_contents(attachments);
+    host.fake.level_attachments = level_attachments;
 }
 
 /// Puts the fixture's tables back unless the transaction committed, on a `false` return and

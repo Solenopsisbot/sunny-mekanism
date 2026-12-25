@@ -206,8 +206,9 @@ fn handle_gear_state_update(
             "update_gear: sender does not own this gear state",
         ));
     }
+    let body = player.body(host).ok_or("update_gear: sender has no body")?;
     let data = actions()?.update_gear(value);
-    player_data::send_to_tracking(host, player.entity(), &data)
+    player_data::send_to_tracking(host, body.entity(), &data)
         .ok_or_else(|| String::from("player_data channel is unavailable"))?
         .map(|_recipients| ())
         .map_err(|error| format!("update_gear: {error:?}"))
@@ -272,6 +273,24 @@ mod tests {
         context.player = first;
         handle_key(&mut context, Key { key: 0, add: false }).unwrap();
         assert_eq!(*KEYS.0.lock().unwrap(), HashSet::from([(second.uuid(), 0)]));
+    }
+
+    #[test]
+    fn a_bodyless_sender_cannot_update_or_broadcast_gear() {
+        let (mut context, _) = FakePayload::with_tile([0; 3]);
+        let uuid = context.player.uuid();
+        context.host.players.get_mut(uuid).unwrap().entity = 0;
+        let update = GearStateUpdate {
+            gear_type: GearType::Jetpack,
+            uuid,
+            state: true,
+        };
+        assert!(
+            handle_gear_state_update(&mut context, update)
+                .unwrap_err()
+                .contains("no body")
+        );
+        assert!(context.host.payloads.is_empty());
     }
 
     #[test]

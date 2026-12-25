@@ -588,6 +588,7 @@ mod tests {
             let level = host.0.level.level();
             host.0.players.join(1, 1, level);
             let player = host.player(1).unwrap();
+            let body = player.body(&host.0).unwrap();
             let source = CommandSource::Player {
                 player,
                 permission: PermissionLevel::Gamemasters,
@@ -601,7 +602,7 @@ mod tests {
                 [0.0, 64.0, 0.0],
                 [0.0, 0.0],
             )
-            .with_player(player);
+            .with_player(body);
             let err = exec(&mut host, &source, &miss_inv).unwrap_err();
             assert_eq!(*err, CmdLang::ErrorBuildMiss.translate());
 
@@ -616,7 +617,7 @@ mod tests {
                 [0.0, 64.0, 0.0],
                 [0.0, 0.0],
             )
-            .with_player(player);
+            .with_player(body);
             let err = exec(&mut host, &source, &oob_inv).unwrap_err();
             assert_eq!(*err, Text::translate("argument.pos.outofworld", vec![]));
             assert!(host.0.commands.feedback.is_empty());

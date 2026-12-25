@@ -552,7 +552,7 @@ impl ItemPart for Upgrade {
             return None;
         };
         let player = host.player(event.player)?;
-        if !player.entity().is_shift_key_down(host)? {
+        if !player.body(host)?.entity().is_shift_key_down(host)? {
             return Some(InteractionResult::Pass);
         }
         let level = player.level(host)?;
@@ -616,7 +616,7 @@ impl ItemPart for Configurator {
         let face = Direction::ALL
             .into_iter()
             .find(|face| face.normal() == event.face)?;
-        let sneak = player.entity().is_shift_key_down(host)?;
+        let sneak = player.body(host)?.entity().is_shift_key_down(host)?;
         let mode = mekanism_robit::entity::item_component(
             host,
             &mod_api::ItemResource::of(event.stack),
@@ -726,7 +726,7 @@ impl ItemPart for SeismicReader {
             return Some(InteractionResult::Fail);
         }
         let level = player.level(host)?;
-        let [x, _, z] = player.entity().block_position(host)?;
+        let [x, _, z] = player.body(host)?.entity().block_position(host)?;
         let vibrated = mekanism_utility_machines::vibrator::active_vibrators()
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -809,7 +809,7 @@ impl ItemPart for NetworkReader {
         let face = Direction::ALL
             .into_iter()
             .find(|face| face.normal() == event.face)?;
-        let advanced = player.entity().is_shift_key_down(host)?;
+        let advanced = player.body(host)?.entity().is_shift_key_down(host)?;
         let mut lines = Vec::new();
         let mut inspect_heat = true;
         let transmitter = with_level_networks(level, |nets| {
@@ -975,7 +975,7 @@ mod tests {
                 .join(7, 41)
                 .slots
                 .insert(-106, configurator.clone());
-            let entity = host.fake.player(7).unwrap().entity();
+            let entity = host.fake.player(7).unwrap().body(&host).unwrap().entity();
             for (sneaking, expected) in [
                 (false, InteractionResult::Pass),
                 (true, InteractionResult::Fail),

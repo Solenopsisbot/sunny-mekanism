@@ -323,8 +323,8 @@ fn handle_set_delta_movement(
     let host = context
         .client_host()
         .map_err(|error| format!("{error:?}"))?;
-    set_player_motion(host, player.entity(), value.delta_movement)
-        .map_err(|error| error.to_string())
+    let body = player.body(host).ok_or("movement target has no body")?;
+    set_player_motion(host, body.entity(), value.delta_movement).map_err(|error| error.to_string())
 }
 
 /// Sends the notice to one player (`PacketHandler#showModeChange`).
@@ -423,7 +423,11 @@ mod tests {
 
         let mut fake = FakeHost::new();
         fake.join(42, 4);
-        let player = fake.player(42).expect("the joined player");
+        let player = fake
+            .player(42)
+            .expect("the joined player")
+            .body(&fake)
+            .unwrap();
 
         assert_eq!(
             set_player_motion(

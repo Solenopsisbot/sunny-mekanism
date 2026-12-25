@@ -211,9 +211,11 @@ fn read<R: Default>(
     cx: &GoalContext<'_>,
     f: impl FnOnce(&RobitState) -> R,
 ) -> R {
-    key.read(cx.host(), Holder::Entity(cx.mob().entity().id()), |state| {
-        state.map(f).unwrap_or_default()
-    })
+    key.read(
+        cx.host(),
+        Holder::Entity(cx.mob().entity().id().get()),
+        |state| state.map(f).unwrap_or_default(),
+    )
     .inspect_err(|error| log::error!("reading Robit goal state: {error:?}"))
     .unwrap_or_default()
 }
@@ -243,6 +245,9 @@ impl Goal for Follow {
         let Some(owner) = owner.and_then(|uuid| cx.host().player(uuid)) else {
             return false;
         };
+        let Some(body) = owner.body(cx.host()) else {
+            return false;
+        };
         if owner.is_spectator(cx.host()) != Some(false)
             || !mob
                 .level(cx.host())
@@ -251,19 +256,19 @@ impl Goal for Follow {
             return false;
         }
         if !following {
-            cx.look_at_entity(LivingRef::new(owner.entity()), 6., 4.);
+            cx.look_at_entity(LivingRef::new(body.entity()), 6., 4.);
             return false;
         }
-        if can_follow(charged, distance(cx, mob, owner.entity())) {
+        if can_follow(charged, distance(cx, mob, body.entity())) {
             self.owner = Some(owner)
         }
         self.owner.is_some()
     }
     fn can_continue(&mut self, cx: &mut GoalContext<'_>) -> bool {
         let mob = cx.mob().entity();
-        self.owner.is_some_and(|o| {
+        self.owner.and_then(|o| o.body(cx.host())).is_some_and(|o| {
             mob.level(cx.host())
-                .is_some_and(|l| Some(l) == o.level(cx.host()))
+                .is_some_and(|l| Some(l) == o.entity().level(cx.host()))
                 && distance(cx, mob, o.entity())
                     .is_some_and(|d| d > f64::from(FOLLOW_MAX_DISTANCE).powi(2))
         }) && cx.mob().is_done(cx.host()) == Some(false)
@@ -277,7 +282,7 @@ impl Goal for Follow {
         cx.stop_navigation()
     }
     fn tick(&mut self, cx: &mut GoalContext<'_>) {
-        if let Some(o) = self.owner
+        if let Some(o) = self.owner.and_then(|o| o.body(cx.host()))
             && read(&self.state, cx, |s| s.follow)
         {
             self.movement.tick(cx, o.entity(), true)

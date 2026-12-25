@@ -16,7 +16,7 @@ use mekanism_api::text::HasTextComponent;
 use mekanism_config::MekanismConfig;
 use mod_api::{
     BlockHit, BlockPos, Direction, EnergyHandler, Hand, HostTransaction, InteractionResult,
-    LivingRef, ServerHost, Text, TransactionError,
+    ServerHost, Text, TransactionError,
 };
 
 /// `ModuleFarmingUnit.FARMING_RADIUS`: the config.
@@ -193,6 +193,12 @@ impl FarmingUnit {
         let Some(player) = ctx.player else {
             return InteractionResult::Pass;
         };
+        let Some(living) = player
+            .body(host)
+            .and_then(|body| host.living(body.entity()))
+        else {
+            return InteractionResult::Pass;
+        };
         let Some(face) = Direction::ALL
             .into_iter()
             .find(|face| face.normal() == ctx.hit.face)
@@ -202,7 +208,7 @@ impl FarmingUnit {
         if self.radius == FarmingRadius::Off
             || (ctx.hand == Hand::Main
                 && player.is_secondary_use_active(host) == Some(false)
-                && LivingRef::new(player.entity()).with_hand_item(host, Hand::Off, |stack| {
+                && living.with_hand_item(host, Hand::Off, |stack| {
                     stack
                         .get(&crate::declar::HasComponent::new(
                             "minecraft:blocks_attacks",
@@ -244,11 +250,18 @@ impl FarmingUnit {
                     {
                         return Err(true);
                     }
+                    // Extraction replaces the hand stack's energy component. Sunrise
+                    // validates the complete live stack before admitting the block write.
+                    let stack = ctx
+                        .item_place
+                        .with_stack(host, |s| s.project())
+                        .flatten()
+                        .ok_or(false)?;
                     match ctx
                         .level
                         .block_transform_with(host, player, ctx.hand, &stack, pos, hit, name)
                     {
-                        Ok(Some(_)) => Ok(()),
+                        Ok(Some(_)) => Ok(stack),
                         Ok(None) => Err(false),
                         Err(e) => {
                             log::error!("applying {name} at {pos:?}: {e:?}");
@@ -257,9 +270,9 @@ impl FarmingUnit {
                     }
                 })
             };
-            if apply(host, center, ctx.hit).is_err() {
+            let Ok(mut stack) = apply(host, center, ctx.hit) else {
                 continue;
-            }
+            };
             let positions = match tool {
                 FarmingTool::Axe => Self::axe_positions(origin, face, self.radius.radius()),
                 _ => Self::flat_positions(origin, self.radius.radius()),
@@ -280,11 +293,10 @@ impl FarmingUnit {
                 {
                     continue;
                 }
-                if matches!(
-                    apply(host, target, hit),
-                    Err(TransactionError::Aborted(true))
-                ) {
-                    break;
+                match apply(host, target, hit) {
+                    Ok(paid) => stack = paid,
+                    Err(TransactionError::Aborted(true)) => break,
+                    Err(_) => continue,
                 }
             }
             return InteractionResult::Success;

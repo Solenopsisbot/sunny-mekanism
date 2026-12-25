@@ -151,6 +151,7 @@ impl mod_api::BlockEntityPart for Resident {
     }
     fn block_entity_update_tag(
         &self,
+        _host: &dyn mod_api::Host,
         event: &mut mod_api::BlockEntityUpdateTagEvent<'_>,
     ) -> Option<Compound> {
         let state = read_state(event.entity.nbt());
@@ -324,6 +325,7 @@ impl BlockPart for Proxy {
         event: &mut mod_api::OnDestroyedByPlayerEvent<'_>,
     ) -> Option<bool> {
         let player = host.player(event.player)?;
+        let body = player.body(host)?;
         let level = player.level(host)?;
         let main = self.target(&mut HostSide::Server(host), level, event.pos)?;
         let cleanup = RemoveBounds {
@@ -337,8 +339,7 @@ impl BlockPart for Proxy {
             }
             cleanup.cells(host, level, main.pos, main.state)?;
             if event.will_harvest {
-                match level.drop_resources(host, main.pos, event.tool, Some(player.entity()), false)
-                {
+                match level.drop_resources(host, main.pos, event.tool, Some(body.entity()), false) {
                     Ok(Some(_)) => {}
                     Ok(None) => return Err("owner drops refused"),
                     Err(error) => {

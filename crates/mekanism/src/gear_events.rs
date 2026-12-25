@@ -424,7 +424,7 @@ impl ItemPart for MekaToolItemPart {
             .custom()
             .as_any()
             .downcast_ref::<TeleportationUnit>()?;
-        let entity = player.entity();
+        let entity = player.body(host)?.entity();
         let hit = entity.pick(host, f64::from(MekaTool::max_teleport_reach()), false)?;
         if unit.requires_block_target && hit.miss {
             return None;
@@ -1035,7 +1035,10 @@ pub fn arrow_loose(host: &mut dyn ServerHost, event: &mut ArrowLooseEvent<'_>) -
     if !is_playing_mode(host, player) {
         return Flow::Continue;
     }
-    let living = host.living(player.entity());
+    let Some(body) = player.body(host) else {
+        return Flow::Continue;
+    };
+    let living = host.living(body.entity());
     let hand = living
         .and_then(|l| l.used_item_hand(host))
         .unwrap_or_else(|| {
@@ -1182,7 +1185,10 @@ pub fn tick_player_server(host: &mut dyn ServerHost, player: PlayerRef) {
     let Some(keys) = with_gear_keys(Clone::clone) else {
         return;
     };
-    let entity = player.entity();
+    let Some(body) = player.body(host) else {
+        return;
+    };
+    let entity = body.entity();
     let Some(living) = host.living(entity) else {
         return;
     };
@@ -1366,7 +1372,10 @@ pub fn tick_player_client(host: &mut dyn ClientHost) {
     let Some(player) = host.local_player() else {
         return;
     };
-    let entity = player.entity();
+    let Some(body) = player.body(host) else {
+        return;
+    };
+    let entity = body.entity();
     let Some(living) = host.living(entity) else {
         return;
     };
@@ -1728,14 +1737,18 @@ mod tests {
         host.fake.players.join(uuid, entity_id, level);
         host.fake.level.entity(entity_id, "minecraft:player");
         let player = host.fake.player(uuid).expect("player handle");
+        let player_body = player.body(host).unwrap();
         host.player_game_modes.insert(player, mode);
         host.entity_positions
-            .insert(player.entity(), [0.0, 64.0, 0.0]);
-        host.entity_rotations.insert(player.entity(), [0.0, 0.0]);
-        host.sim.velocities.insert(player.entity(), [0.0, 0.0, 0.0]);
-        host.sim.on_ground.insert(player.entity(), false);
-        host.sim.air_supply.insert(player.entity(), 300);
-        host.sim.max_air_supply.insert(player.entity(), 300);
+            .insert(player_body.entity(), [0.0, 64.0, 0.0]);
+        host.entity_rotations
+            .insert(player_body.entity(), [0.0, 0.0]);
+        host.sim
+            .velocities
+            .insert(player_body.entity(), [0.0, 0.0, 0.0]);
+        host.sim.on_ground.insert(player_body.entity(), false);
+        host.sim.air_supply.insert(player_body.entity(), 300);
+        host.sim.max_air_supply.insert(player_body.entity(), 300);
         host.sim.player_food.insert(player, make_food(20, 5.0));
         player
     }
@@ -1842,7 +1855,8 @@ mod tests {
         with_production_gear(|host| {
             let uuid = 0x5602;
             let player = add_player(host, uuid, 102, GameMode::Survival);
-            host.sim.sprinting.insert(player.entity());
+            let player_body = player.body(host).unwrap();
+            host.sim.sprinting.insert(player_body.entity());
 
             let helmet_key = key_of(host, MekaSuitPart::Helmet.id());
             let pants_key = key_of(host, MekaSuitPart::Leggings.id());
@@ -1914,7 +1928,7 @@ mod tests {
                 "disabled LocomotiveBoostingUnit must not debit energy"
             );
             assert_eq!(
-                host.sim.velocities.get(&player.entity()).copied(),
+                host.sim.velocities.get(&player_body.entity()).copied(),
                 Some([0.0, 0.0, 0.0]),
                 "disabled LocomotiveBoostingUnit must not push velocity"
             );
@@ -1926,6 +1940,7 @@ mod tests {
         with_production_gear(|host| {
             let uuid = 0x5603;
             let player = add_player(host, uuid, 103, GameMode::Survival);
+            let player_body = player.body(host).unwrap();
             let helmet_key = key_of(host, MekaSuitPart::Helmet.id());
             let chest_key = key_of(host, MekaSuitPart::Chestplate.id());
             let pants_key = key_of(host, MekaSuitPart::Leggings.id());
@@ -2059,7 +2074,7 @@ mod tests {
                     vec![Identifier::parse("minecraft:bad_omen").expect("id")],
                 );
             host.sim.active_effects.insert(
-                player.entity(),
+                player_body.entity(),
                 vec![make_effect(poison, 100), make_effect(bad_omen, 100)],
             );
             let mut purif_helmet = make_stack(host, MekaSuitPart::Helmet.id());
@@ -2078,7 +2093,7 @@ mod tests {
             let effects = host
                 .sim
                 .active_effects
-                .get(&player.entity())
+                .get(&player_body.entity())
                 .expect("effects");
             assert_eq!(
                 effects[0].duration, 91,
@@ -2091,9 +2106,11 @@ mod tests {
             );
 
             // --- D. LocomotiveBoostingUnit (server debit + push) ---
-            host.sim.sprinting.insert(player.entity());
-            host.sim.on_ground.insert(player.entity(), true);
-            host.sim.velocities.insert(player.entity(), [0.0, 0.0, 0.0]);
+            host.sim.sprinting.insert(player_body.entity());
+            host.sim.on_ground.insert(player_body.entity(), true);
+            host.sim
+                .velocities
+                .insert(player_body.entity(), [0.0, 0.0, 0.0]);
             let mut loco_pants = make_stack(host, MekaSuitPart::Leggings.id());
             set_energy(&mut loco_pants, 5_000);
             attach_modules(
@@ -2119,7 +2136,12 @@ mod tests {
                 after_loco_energy < 5_000,
                 "enabled LocomotiveBoostingUnit debits sprint boost energy"
             );
-            let server_vel = host.sim.velocities.get(&player.entity()).copied().unwrap();
+            let server_vel = host
+                .sim
+                .velocities
+                .get(&player_body.entity())
+                .copied()
+                .unwrap();
             assert!(
                 server_vel[2] > 0.0,
                 "yaw 0 boosts along +Z, got {server_vel:?}"
@@ -2133,6 +2155,7 @@ mod tests {
         with_production_gear(|host| {
             let uuid = 0x5604;
             let player = add_player(host, uuid, 104, GameMode::Survival);
+            let player_body = player.body(host).unwrap();
             host.client_local_player = Some(player);
             host.sim.client_playing = true;
             host.sim.vanilla_keys_down.insert("key.jump".to_owned());
@@ -2154,7 +2177,7 @@ mod tests {
                 10
             );
             assert_eq!(
-                host.sim.velocities.get(&player.entity()),
+                host.sim.velocities.get(&player_body.entity()),
                 Some(&[0.0, 0.0, 0.0])
             );
 
@@ -2164,7 +2187,7 @@ mod tests {
             tick_player_client(host);
             tick_player_server(host, player);
             assert_eq!(
-                host.sim.velocities.get(&player.entity()),
+                host.sim.velocities.get(&player_body.entity()),
                 Some(&[0.0, 0.0, 0.0])
             );
 
@@ -2173,7 +2196,12 @@ mod tests {
             set_chemical(host, &mut funded_jp, "mekanism:hydrogen", 10);
             put_slot(host, uuid, 102, funded_jp);
             tick_player_client(host);
-            let client_vel = host.sim.velocities.get(&player.entity()).copied().unwrap();
+            let client_vel = host
+                .sim
+                .velocities
+                .get(&player_body.entity())
+                .copied()
+                .unwrap();
             assert!(
                 client_vel[1] > 0.0,
                 "client jetpack prediction raises Y velocity"
@@ -2185,11 +2213,18 @@ mod tests {
             );
 
             // 4. Server tick debits hydrogen ONCE (10 -> 9), sets velocity, syncs, resets fall.
-            host.sim.velocities.insert(player.entity(), [0.0, 0.0, 0.0]);
+            host.sim
+                .velocities
+                .insert(player_body.entity(), [0.0, 0.0, 0.0]);
             host.sim.fall_resets.clear();
             host.sim.velocity_syncs.clear();
             tick_player_server(host, player);
-            let server_vel = host.sim.velocities.get(&player.entity()).copied().unwrap();
+            let server_vel = host
+                .sim
+                .velocities
+                .get(&player_body.entity())
+                .copied()
+                .unwrap();
             assert_eq!(
                 server_vel, client_vel,
                 "server motion matches client prediction bit-for-bit"
@@ -2211,8 +2246,9 @@ mod tests {
         with_production_gear(|host| {
             let uuid = 0x5605;
             let player = add_player(host, uuid, 105, GameMode::Survival);
-            host.sim.air_supply.insert(player.entity(), 290);
-            host.sim.max_air_supply.insert(player.entity(), 300);
+            let player_body = player.body(host).unwrap();
+            host.sim.air_supply.insert(player_body.entity(), 290);
+            host.sim.max_air_supply.insert(player_body.entity(), 300);
 
             let mask = make_stack(host, "mekanism:scuba_mask");
             put_slot(host, uuid, 103, mask);
@@ -2222,7 +2258,7 @@ mod tests {
             set_chemical(host, &mut tank, "mekanism:oxygen", 100);
             put_slot(host, uuid, 102, tank);
             tick_player_server(host, player);
-            assert_eq!(host.sim.air_supply.get(&player.entity()), Some(&290));
+            assert_eq!(host.sim.air_supply.get(&player_body.entity()), Some(&290));
             assert_eq!(
                 stack_chemical_amount(&read_slot(host, uuid, 102), "mekanism:oxygen"),
                 100
@@ -2235,7 +2271,7 @@ mod tests {
             });
             put_slot(host, uuid, 102, empty_tank);
             tick_player_server(host, player);
-            assert_eq!(host.sim.air_supply.get(&player.entity()), Some(&290));
+            assert_eq!(host.sim.air_supply.get(&player_body.entity()), Some(&290));
 
             // 3. Tank enabled + funded (100 mB): debits 10 mB ONCE and refills air 290 -> 300.
             let mut funded_tank = make_stack(host, "mekanism:scuba_tank");
@@ -2245,7 +2281,7 @@ mod tests {
             set_chemical(host, &mut funded_tank, "mekanism:oxygen", 100);
             put_slot(host, uuid, 102, funded_tank);
             tick_player_server(host, player);
-            assert_eq!(host.sim.air_supply.get(&player.entity()), Some(&300));
+            assert_eq!(host.sim.air_supply.get(&player_body.entity()), Some(&300));
             assert_eq!(
                 stack_chemical_amount(&read_slot(host, uuid, 102), "mekanism:oxygen"),
                 90,
@@ -2257,7 +2293,7 @@ mod tests {
                 .expect("mining_fatigue key");
             host.sim
                 .active_effects
-                .insert(player.entity(), vec![make_effect(fatigue, 50)]);
+                .insert(player_body.entity(), vec![make_effect(fatigue, 50)]);
             tick_player_server(host, player);
             assert_eq!(
                 stack_chemical_amount(&read_slot(host, uuid, 102), "mekanism:oxygen"),
@@ -2265,7 +2301,7 @@ mod tests {
                 "constant 1 mB drain at full air"
             );
             assert_eq!(
-                host.sim.active_effects.get(&player.entity()).unwrap()[0].duration,
+                host.sim.active_effects.get(&player_body.entity()).unwrap()[0].duration,
                 41,
                 "scuba mask speeds up active effect by 9 ticks at full air"
             );
@@ -2369,6 +2405,7 @@ mod tests {
         with_production_gear(|host| {
             let uuid = 0x5606;
             let player = add_player(host, uuid, 106, GameMode::Survival);
+            let player_body = player.body(host).unwrap();
             let level = host.fake.level.level();
 
             let mythril_key = host.block_key("testmod:mythril_ore").expect("mythril key");
@@ -2405,7 +2442,7 @@ mod tests {
             let mut can_harvest_ok = false;
             mod_api::dispatch_player_harvest_check(
                 HostSide::Server(host),
-                player.entity().id(),
+                player_body.id().get(),
                 [1, 64, 1],
                 0,
                 &mut can_harvest_ok,
@@ -2418,7 +2455,7 @@ mod tests {
             let mut can_harvest_deny = true;
             mod_api::dispatch_player_harvest_check(
                 HostSide::Server(host),
-                player.entity().id(),
+                player_body.id().get(),
                 [2, 64, 1],
                 0,
                 &mut can_harvest_deny,
@@ -2444,13 +2481,13 @@ mod tests {
                 )],
             );
             put_slot(host, uuid, 101, pants);
-            host.sim.on_ground.insert(player.entity(), false);
+            host.sim.on_ground.insert(player_body.entity(), false);
 
             let mut new_speed = 1.0_f32;
             let mut cancelled = false;
             mod_api::dispatch_player_break_speed(
                 HostSide::Server(host),
-                player.entity().id(),
+                player_body.id().get(),
                 [1, 64, 1],
                 0,
                 1.0,
@@ -2467,6 +2504,7 @@ mod tests {
         with_production_gear(|host| {
             let uuid = 0x5607;
             let player = add_player(host, uuid, 107, GameMode::Survival);
+            let player_body = player.body(host).unwrap();
             let level = host.fake.level.level();
 
             let dirt = mod_api::__private::block_state_from_ordinal(
@@ -2511,7 +2549,7 @@ mod tests {
                     hand: Hand::Main,
                     hit,
                     player: uuid,
-                    player_entity_id: player.entity().id() as i32,
+                    player_entity_id: player_body.wire_id(),
                     result: &mut result,
                 },
             );
@@ -2531,21 +2569,34 @@ mod tests {
             let mut funded = read_slot(host, uuid, 0);
             set_energy(&mut funded, 100);
             put_slot(host, uuid, 0, funded.clone());
-            let mut result2 = None;
-            mod_api::dispatch_use_on(
-                HostSide::Server(host),
-                mod_api::__private::UseOnCall {
-                    stack: &funded,
-                    pos,
-                    face: [0, 1, 0],
-                    hand: Hand::Main,
-                    hit,
-                    player: uuid,
-                    player_entity_id: player.entity().id() as i32,
-                    result: &mut result2,
-                },
-            );
-            assert_eq!(result2, Some(InteractionResult::Success));
+            let use_funded = |host: &mut TestHost| {
+                let mut result = None;
+                mod_api::dispatch_use_on(
+                    HostSide::Server(host),
+                    mod_api::__private::UseOnCall {
+                        stack: &funded,
+                        pos,
+                        face: [0, 1, 0],
+                        hand: Hand::Main,
+                        hit,
+                        player: uuid,
+                        player_entity_id: player_body.wire_id(),
+                        result: &mut result,
+                    },
+                );
+                result
+            };
+            // A candidate may preview successfully and still fail write admission.
+            // The provisional debit must roll back before the next use.
+            host.refuse_set_block.insert((level, pos));
+            assert!(matches!(
+                use_funded(host),
+                None | Some(InteractionResult::Pass)
+            ));
+            assert_eq!(host.block_states_at.get(&(level, pos)), Some(&dirt));
+            assert_eq!(read_slot(host, uuid, 0), funded);
+            host.refuse_set_block.remove(&(level, pos));
+            assert_eq!(use_funded(host), Some(InteractionResult::Success));
             assert_eq!(host.block_states_at.get(&(level, pos)), Some(&farmland));
             let expected_after = 100
                 - 2 * i64::from(

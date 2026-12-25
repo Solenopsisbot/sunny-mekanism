@@ -411,7 +411,10 @@ impl Station {
         else {
             return 0;
         };
-        let Some(inventory) = player.entity().capability(host, &ENTITY_ITEMS, ()) else {
+        let Some(inventory) = player
+            .body(host)
+            .and_then(|body| body.entity().capability(host, &ENTITY_ITEMS, ()))
+        else {
             return 0;
         };
         let removed = host.transaction(|host, tx| {

@@ -243,7 +243,7 @@ impl PlayerState {
             );
             let Some(position) = host
                 .player(uuid)
-                .and_then(|player| player.entity().position(host))
+                .and_then(|player| player.body(host)?.entity().position(host))
             else {
                 return;
             };
@@ -323,10 +323,13 @@ impl PlayerState {
 
     /// CommonPlayerTickHandler.java:82–97,110–111. Sneaking suppresses step assist.
     pub fn tick_gear(&self, host: &mut dyn ServerHost, player: PlayerRef) {
-        let Some(living) = host.living(player.entity()) else {
+        let Some(body) = player.body(host) else {
             return;
         };
-        let Some(sneaking) = player.entity().is_shift_key_down(host) else {
+        let Some(living) = host.living(body.entity()) else {
+            return;
+        };
+        let Some(sneaking) = body.entity().is_shift_key_down(host) else {
             return;
         };
         let mut boost = 0.0;
@@ -746,7 +749,7 @@ pub mod p64 {
 
         fn energy_bar(&self, host: &dyn ClientHost) -> Option<EnergyBarSnapshot> {
             let player = host.local_player()?;
-            let living = host.living(player.entity())?;
+            let living = host.living(player.body(host)?.entity())?;
             let enabled = MekanismConfig::client()
                 .hud_render_meka_suit_energy_bar
                 .get();
@@ -782,7 +785,7 @@ pub mod p64 {
 
         fn status_overlay(&self, host: &dyn ClientHost) -> Option<StatusOverlaySnapshot> {
             let player = host.local_player()?;
-            let living = host.living(player.entity())?;
+            let living = host.living(player.body(host)?.entity())?;
             let eligible = !is_spectator(host, player);
             let can_hurt_player = is_playing_mode(host, player);
             let scroll_text = equipment_stack(host, living, EquipmentSlot::MainHand)
@@ -797,7 +800,8 @@ pub mod p64 {
 
         fn mekanism_hud(&self, host: &dyn ClientHost) -> Option<HudSnapshot> {
             let player = host.local_player()?;
-            let living = host.living(player.entity())?;
+            let entity = player.body(host)?.entity();
+            let living = host.living(entity)?;
             let cfg = MekanismConfig::client();
             let visible = !is_spectator(host, player) && cfg.enable_hud.get();
 
@@ -901,7 +905,7 @@ pub mod p64 {
                 }
             }
 
-            let [head_yaw, pitch] = player.entity().rotation(host).unwrap_or([0.0, 0.0]);
+            let [head_yaw, pitch] = entity.rotation(host).unwrap_or([0.0, 0.0]);
             let game_time = host.clock().map_or(0, |clock| clock.game_time);
             let runs_normally = client_runs_normally(host);
 
@@ -1081,7 +1085,7 @@ pub mod p64 {
     ) -> bool {
         let chest = host
             .local_player()
-            .and_then(|p| host.living(p.entity()))
+            .and_then(|p| host.living(p.body(host)?.entity()))
             .and_then(|living| equipment_stack(host, living, EquipmentSlot::Chest));
         render_mekasuit_arm(
             host,
@@ -1153,7 +1157,10 @@ pub mod p64 {
         let Some(local_player) = host.local_player() else {
             return;
         };
-        let Some(living) = host.living(local_player.entity()) else {
+        let Some(body) = local_player.body(host) else {
+            return;
+        };
+        let Some(living) = host.living(body.entity()) else {
             return;
         };
         let local_uuid = local_player.uuid();
@@ -1195,10 +1202,7 @@ pub mod p64 {
                 .and_then(|s| s.item().id(host))
                 .is_some_and(|id| is_mode_item_id(id, EquipmentSlot::Feet)),
         ];
-        let shift_down = local_player
-            .entity()
-            .is_shift_key_down(host)
-            .unwrap_or(false);
+        let shift_down = body.entity().is_shift_key_down(host).unwrap_or(false);
 
         let poll_out = lock(key_runtime()).poll_host(
             host,
@@ -1257,8 +1261,8 @@ pub mod p64 {
         }
 
         // 2. Evaluate local jetpack, scuba mask, gravitational modulator, and vision enhancement.
-        let on_ground_or_sleeping = local_player.entity().on_ground(host) == Some(true)
-            || living.is_sleeping(host) == Some(true);
+        let on_ground_or_sleeping =
+            body.entity().on_ground(host) == Some(true) || living.is_sleeping(host) == Some(true);
         let jetpack_active = match chest_stack.as_ref() {
             Some(chest) => match chest.item().id(host) {
                 Some(JETPACK_ID | JETPACK_ARMORED_ID) => {
@@ -1364,13 +1368,16 @@ pub mod p64 {
             let Some(player) = host.player(uuid) else {
                 continue;
             };
-            let Some(pos) = player.entity().position(host) else {
+            let Some(body) = player.body(host) else {
                 continue;
             };
-            let alive = player.entity().is_alive(host).unwrap_or(true);
+            let Some(pos) = body.entity().position(host) else {
+                continue;
+            };
+            let alive = body.entity().is_alive(host).unwrap_or(true);
             let data = state.snapshot(uuid);
             let flamethrower = host
-                .living(player.entity())
+                .living(body.entity())
                 .map(|liv| inspect_flamethrower(host, liv, uuid == local_uuid))
                 .unwrap_or(FlamethrowerUse {
                     using_item: false,
@@ -1432,12 +1439,15 @@ pub mod p64 {
         let Some(player) = host.local_player() else {
             return;
         };
-        let Some(living) = host.living(player.entity()) else {
+        let Some(body) = player.body(host) else {
+            return;
+        };
+        let Some(living) = host.living(body.entity()) else {
             return;
         };
         let allow_scroll = MekanismConfig::client().allow_mode_scroll.get();
         let sneaking =
-            player.entity().is_shift_key_down(host).unwrap_or(false) || host.modifiers().shift();
+            body.entity().is_shift_key_down(host).unwrap_or(false) || host.modifiers().shift();
         let main_is_mode = equipment_stack(host, living, EquipmentSlot::MainHand)
             .and_then(|s| s.item().id(host))
             .is_some_and(|id| is_mode_item_id(id, EquipmentSlot::MainHand));
@@ -1477,7 +1487,7 @@ pub mod p64 {
     pub fn render_fog(host: &dyn ClientHost, fog_type: FogType, fog: &mut FogData) -> bool {
         let installed = host
             .local_player()
-            .and_then(|p| host.living(p.entity()))
+            .and_then(|p| host.living(p.body(host)?.entity()))
             .and_then(|living| equipment_stack(host, living, EquipmentSlot::Head))
             .filter(|head| head.item().id(host) == Some(MEKASUIT_HELMET_ID))
             .and_then(|head| {
@@ -1604,7 +1614,8 @@ mod tests {
         let player = fake.player(11).unwrap();
         let mut host = mekanism_test_host::TestHost::from(fake);
         let position = [2.0, 64.0, 8.0];
-        host.entity_positions.insert(player.entity(), position);
+        host.entity_positions
+            .insert(player.body(&host).unwrap().entity(), position);
         host.sound_scales.insert(mod_api::SoundSource::Master, 1.0);
         host.sound_scales.insert(mod_api::SoundSource::Players, 0.5);
         client.clear_player_with_host(&host, 11, None);
@@ -1789,10 +1800,20 @@ mod tests {
         helmet.set(&ATTACHED_ENERGY, 8_000_000).unwrap();
         let mut chest = ItemStack::of(chest_key);
         chest.set(&ATTACHED_ENERGY, 12_000_000).unwrap();
-        host.living_equipment
-            .insert((player.entity().id(), EquipmentSlot::Head as usize), helmet);
-        host.living_equipment
-            .insert((player.entity().id(), EquipmentSlot::Chest as usize), chest);
+        host.living_equipment.insert(
+            (
+                player.body(&host).unwrap().id().get(),
+                EquipmentSlot::Head as usize,
+            ),
+            helmet,
+        );
+        host.living_equipment.insert(
+            (
+                player.body(&host).unwrap().id().get(),
+                EquipmentSlot::Chest as usize,
+            ),
+            chest,
+        );
 
         let cfg = MekanismConfig::client();
         let orig_color = cfg.hud_color.get();
@@ -1817,13 +1838,20 @@ mod tests {
 
         // Swap to Scuba Tank (oxygen + mode ON) -> HUD text group reflects scuba tank lines,
         // and removing MekaSuit helmet turns off `mekasuit_helmet_worn`.
-        host.living_equipment
-            .remove(&(player.entity().id(), EquipmentSlot::Head as usize));
+        host.living_equipment.remove(&(
+            player.body(&host).unwrap().id().get(),
+            EquipmentSlot::Head as usize,
+        ));
         let mut scuba =
             chemical_stack_with(&mut host, "mekanism:scuba_tank", "mekanism:oxygen", 12_000);
         scuba.set(&SCUBA_TANK_MODE, true).unwrap();
-        host.living_equipment
-            .insert((player.entity().id(), EquipmentSlot::Chest as usize), scuba);
+        host.living_equipment.insert(
+            (
+                player.body(&host).unwrap().id().get(),
+                EquipmentSlot::Chest as usize,
+            ),
+            scuba,
+        );
 
         let energy_removed = source.energy_bar(&host).unwrap();
         assert_eq!(energy_removed.stored, 0);
@@ -2021,7 +2049,7 @@ mod tests {
         host.local_player = Some(player);
         host.sim.client_playing = true;
         host.entity_positions
-            .insert(player.entity(), [0.0, 64.0, 0.0]);
+            .insert(player.body(&host).unwrap().entity(), [0.0, 64.0, 0.0]);
         host.sound_scales.insert(SoundSource::Master, 1.0);
         host.sound_scales.insert(SoundSource::Players, 1.0);
 
@@ -2033,7 +2061,10 @@ mod tests {
         let jetpack =
             chemical_stack_with(&mut host, "mekanism:jetpack", "mekanism:hydrogen", 5_000);
         host.living_equipment.insert(
-            (player.entity().id(), EquipmentSlot::Chest as usize),
+            (
+                player.body(&host).unwrap().id().get(),
+                EquipmentSlot::Chest as usize,
+            ),
             jetpack,
         );
 
@@ -2111,9 +2142,9 @@ mod tests {
         host.local_player = Some(local);
         host.sim.client_playing = true;
         host.entity_positions
-            .insert(local.entity(), [1.0, 64.0, 2.0]);
+            .insert(local.body(&host).unwrap().entity(), [1.0, 64.0, 2.0]);
         host.entity_positions
-            .insert(remote.entity(), [12.0, 70.0, -4.0]);
+            .insert(remote.body(&host).unwrap().entity(), [12.0, 70.0, -4.0]);
         host.sound_scales.insert(SoundSource::Master, 1.0);
         host.sound_scales.insert(SoundSource::Players, 1.0);
 
@@ -2128,14 +2159,22 @@ mod tests {
             .item_key(&Identifier::parse("mekanism:scuba_mask").unwrap())
             .unwrap();
         host.living_equipment.insert(
-            (local.entity().id(), EquipmentSlot::Head as usize),
+            (
+                local.body(&host).unwrap().id().get(),
+                EquipmentSlot::Head as usize,
+            ),
             ItemStack::of(mask_key),
         );
         let mut tank =
             chemical_stack_with(&mut host, "mekanism:scuba_tank", "mekanism:oxygen", 8_000);
         tank.set(&SCUBA_TANK_MODE, true).unwrap();
-        host.living_equipment
-            .insert((local.entity().id(), EquipmentSlot::Chest as usize), tank);
+        host.living_equipment.insert(
+            (
+                local.body(&host).unwrap().id().get(),
+                EquipmentSlot::Chest as usize,
+            ),
+            tank,
+        );
 
         // Remote activates jetpack + gravitational modulator via synced PlayerData snapshot.
         PlayerState::client().receive(

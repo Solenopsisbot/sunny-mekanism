@@ -398,12 +398,15 @@ pub mod holderset {
             .ok_or_else(|| format!("invalid existing holder set tag: {existing:?}"))?;
         let to_remove = HolderSetSpec::from_tag(remover)
             .ok_or_else(|| format!("invalid remover holder set tag: {remover:?}"))?;
-        let Some(base_ids) = context.holder_set(existing) else {
+        // The map keys are items, but both holder sets contain ModuleData entries.
+        let modules =
+            Identifier::parse(crate::registries::keys::MODULES).expect("module registry id");
+        let Some(base_ids) = context.holder_set(&modules, existing) else {
             return Err(format!(
                 "partial removal needs a holder set this load can resolve, and {base:?} is not"
             ));
         };
-        let Some(remove_ids) = context.holder_set(remover) else {
+        let Some(remove_ids) = context.holder_set(&modules, remover) else {
             return Err(format!(
                 "partial removal needs a remover this load can resolve, and {to_remove:?} is not"
             ));
@@ -1452,11 +1455,30 @@ mod tests {
     }
 
     /// The tags one load resolves, for [`mod_api::DataMapContext`]'s removal reads.
-    struct TagSets(std::collections::HashMap<String, Vec<&'static str>>);
+    struct TagSets(
+        Identifier,
+        std::collections::HashMap<String, Vec<&'static str>>,
+    );
 
     impl mod_api::DataMapContext for TagSets {
-        fn tag_members(&self, tag: &Identifier) -> Option<Vec<Identifier>> {
-            self.0.get(tag.as_str()).map(|ids| {
+        fn registry(&self) -> &Identifier {
+            &self.0
+        }
+        fn contains_entry(&self, registry: &Identifier, entry: &Identifier) -> bool {
+            match registry.as_str() {
+                "minecraft:item" => entry.as_str() == "minecraft:netherite_helmet",
+                crate::registries::keys::MODULES => matches!(
+                    entry.as_str(),
+                    "mekanism:energy_unit" | "mekanism:laser_dissipation_unit"
+                ),
+                _ => false,
+            }
+        }
+        fn tag_members(&self, registry: &Identifier, tag: &Identifier) -> Option<Vec<Identifier>> {
+            if registry.as_str() != crate::registries::keys::MODULES {
+                return None;
+            }
+            self.1.get(tag.as_str()).map(|ids| {
                 ids.iter()
                     .map(|id| Identifier::parse(id).expect("fixture tag member"))
                     .collect()
@@ -1480,10 +1502,13 @@ mod tests {
             ]))
         );
 
-        let context = TagSets(std::collections::HashMap::from([(
-            "mekanism:custom_modules".to_owned(),
-            vec!["mekanism:energy_unit", "mekanism:laser_dissipation_unit"],
-        )]));
+        let context = TagSets(
+            Identifier::parse("minecraft:item").unwrap(),
+            std::collections::HashMap::from([(
+                "mekanism:custom_modules".to_owned(),
+                vec!["mekanism:energy_unit", "mekanism:laser_dissipation_unit"],
+            )]),
+        );
         let removed = remove_holder_set_tags(&context, &merged, &single)
             .unwrap()
             .unwrap();
@@ -1525,6 +1550,11 @@ mod tests {
                 .unwrap(),
             Some(trimmed)
         );
+
+        // A valid item key cannot stand in for an unregistered module.
+        let item = Tag::String("minecraft:netherite_helmet".into());
+        assert!(remove_holder_set_tags(&context, &merged, &item).is_err());
+        assert!(remove_holder_set_tags(&context, &item, &single).is_err());
 
         // A tag this load cannot resolve is refused before the prior value is replaced.
         let absent = Tag::String("#addon:absent".into());

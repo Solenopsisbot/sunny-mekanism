@@ -30,7 +30,10 @@ fn give_self(
     _: &CommandSource,
     command: &CommandInvocation,
 ) -> Result<i32, Box<Text>> {
-    give(host, &[crate::command::mek::require_player(command)?])
+    give(
+        host,
+        &[crate::command::mek::require_player(command)?.player()],
+    )
 }
 
 fn give_others(

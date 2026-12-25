@@ -1028,6 +1028,9 @@ mod tests {
     }
 
     impl BlockEntityDrawContext for RecordingDraw {
+        fn entity(&mut self, _: &mod_api::GuiEntity) -> Result<(), mod_api::GuiEntityError> {
+            Err(mod_api::GuiEntityError::Unavailable)
+        }
         fn push(&mut self) {
             self.push_depth += 1;
         }

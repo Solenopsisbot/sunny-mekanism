@@ -61,14 +61,7 @@ impl EntitiesHost for TestHost {
         })
     }
     fn entity(&self, id: u32) -> Option<EntityRef> {
-        let entity = EntitiesHost::entity(&self.fake, id).or_else(|| {
-            self.fake
-                .players
-                .server_players()
-                .into_iter()
-                .find(|p| p.entity().id() == id)
-                .map(|p| p.entity())
-        })?;
+        let entity = EntitiesHost::entity(&self.fake, id)?;
         (!self.sim.discarded.contains(&entity)).then_some(entity)
     }
 }
@@ -358,11 +351,19 @@ impl LevelBlockUpdatesBackendMut for TestHost {
         Ok(self.block_entity(level, pos).is_some())
     }
 }
-/// The fixture's active level is the level in place (`active_level`, or `fake.level.level()`
-/// by default): the one whose capabilities a cache or entity lookup resolves.
+/// The fixture has no ticket system or pending entity loads.
 impl LevelTickingBackend for TestHost {
-    fn level_in_place(&self, level: LevelRef) -> bool {
-        level == self.active_level.unwrap_or_else(|| self.fake.level.level())
+    fn level_entity_ticking(&self, level: LevelRef, pos: [i32; 3]) -> Option<bool> {
+        if self.is_client_side()
+            || !self.is_open_level(level)
+            || level != self.active_level.unwrap_or_else(|| self.fake.level.level())
+        {
+            return None;
+        }
+        Some(self.level_is_loaded(level, pos) && self.level_in_world_bounds(level, pos)?)
+    }
+    fn level_should_tick_blocks_at(&self, level: LevelRef, pos: [i32; 3]) -> Option<bool> {
+        self.level_entity_ticking(level, pos)
     }
 }
 /// Every chunk of the fixture's open levels is loaded unless listed in `unloaded_chunks`, as
@@ -665,7 +666,6 @@ impl LevelBlocksBackend for TestHost {
             .player_abilities(player)
             .is_some_and(|abilities| !abilities.may_build)
             || self.sim.canceled_places.contains(&(player, pos))
-            || self.refuse_set_block.contains(&(level, pos))
         {
             return Ok(None);
         }
@@ -789,7 +789,7 @@ impl LevelBlocksBackendMut for TestHost {
         level: LevelRef,
         player: PlayerRef,
         hand: Hand,
-        _stack: &ItemStack,
+        stack: &ItemStack,
         pos: [i32; 3],
         _hit: BlockHit,
         transformer: &str,
@@ -813,18 +813,27 @@ impl LevelBlocksBackendMut for TestHost {
         else {
             return Ok(None);
         };
+        let slot_key = match hand {
+            Hand::Main => player.selected_slot(&self.fake).unwrap_or(0) as i32,
+            Hand::Off => -106,
+        };
+        if self
+            .fake
+            .players
+            .get(player.uuid())
+            .and_then(|online| online.slots.get(&slot_key))
+            != Some(stack)
+        {
+            return Err(TransformError::Unavailable);
+        }
         self.block_states_at.insert((level, pos), preview.state);
-        if preview.durability > 0 && !self.player_has_infinite_materials(player).unwrap_or(false) {
-            let slot_key = match hand {
-                Hand::Main => player.selected_slot(&self.fake).unwrap_or(0) as i32,
-                Hand::Off => -106,
-            };
-            if let Some(online) = self.fake.players.get_mut(player.uuid())
-                && let Some(held) = online.slots.get_mut(&slot_key)
-                && let Some(current_damage) = held.damage_component()
-            {
-                held.set_damage(current_damage.saturating_add(preview.durability));
-            }
+        if preview.durability > 0
+            && !self.player_has_infinite_materials(player).unwrap_or(false)
+            && let Some(online) = self.fake.players.get_mut(player.uuid())
+            && let Some(held) = online.slots.get_mut(&slot_key)
+            && let Some(current_damage) = held.damage_component()
+        {
+            held.set_damage(current_damage.saturating_add(preview.durability));
         }
         Ok(Some(BlockTransformOutcome::new(
             preview.state,
@@ -1226,9 +1235,6 @@ impl LevelWorldgenBackendMut for TestHost {
         }
         if !self.is_open_level(level) {
             return Err(PlaceFeatureRefusal::Stale);
-        }
-        if !self.level_in_place(level) {
-            return Err(PlaceFeatureRefusal::NotInPlace);
         }
         if !self.level_is_loaded(level, pos) {
             return Err(PlaceFeatureRefusal::NotLoaded);

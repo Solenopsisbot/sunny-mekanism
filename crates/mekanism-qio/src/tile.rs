@@ -703,10 +703,7 @@ pub enum ExportOutcome {
         /// Number of distinct item types moved.
         types_moved: usize,
     },
-    /// `GAP(B3)`: `eject_map.len() > MAX_EJECT_ATTEMPTS` (100) requires borrowing the live level
-    /// `RandomSource` while transferring items (`TileEntityQIOExporter.java:328`), which Sunrise's
-    /// `LevelRef::with_random` cannot lend alongside `&mut dyn ServerHost`. Refused without
-    /// inventing a synthetic seed; both frequency and neighbour stay untouched.
+    /// The level declined a required draw. Stop before the next transaction.
     RefusedRandomStreamUnavailable {
         /// Number of candidate item types that exceeded `MAX_EJECT_ATTEMPTS`.
         candidate_types: usize,
@@ -792,18 +789,24 @@ impl QioExporter {
         random: &mut dyn RandomSource,
         can_function: bool,
     ) -> Result<(), TransferError> {
-        self.tick_server_checked(host, store, inventory, Some(random), can_function)
-            .map(|_| ())
+        self.tick_server_checked(
+            host,
+            store,
+            inventory,
+            |_| Some(random.next_double()),
+            can_function,
+        )
+        .map(|_| ())
     }
 
     /// One server tick (`onUpdateServer(level, frequency)`), refusing randomized passes when no
-    /// live level `RandomSource` is available (`GAP(B3)`).
+    /// live level `RandomSource` is available.
     pub fn tick_server_checked(
         &mut self,
         host: &mut dyn ServerHost,
         store: &Arc<QioStore>,
         inventory: &dyn AdjacentItems,
-        random: Option<&mut dyn RandomSource>,
+        draw: impl FnMut(&mut dyn ServerHost) -> Option<f64>,
         can_function: bool,
     ) -> Result<ExportOutcome, TransferError> {
         if !can_function {
@@ -819,7 +822,7 @@ impl QioExporter {
                 types_moved: 0,
             });
         }
-        let outcome = self.eject_checked(host, store, inventory, random)?;
+        let outcome = self.eject_checked(host, store, inventory, draw)?;
         self.delay = TICKS_PER_HALF_SECOND;
         Ok(outcome)
     }
@@ -883,23 +886,21 @@ impl QioExporter {
         inventory: &dyn AdjacentItems,
         random: &mut dyn RandomSource,
     ) -> Result<(), TransferError> {
-        self.eject_checked(host, store, inventory, Some(random))
+        self.eject_checked(host, store, inventory, |_| Some(random.next_double()))
             .map(|_| ())
     }
 
     /// One ejection pass (`EfficientEjector#eject`, `TileEntityQIOExporter.java:305-361`) that
     /// requires a live `RandomSource` only when `eject_map.len() > MAX_EJECT_ATTEMPTS` (100).
     ///
-    /// When `eject_map.len() <= 100`, Java sets `ejectChance = 1.0`, `randomizeEject = false`,
-    /// and never draws from `level.getRandom()`. When `eject_map.len() > 100` and `random` is
-    /// `None`, this explicitly returns [`ExportOutcome::RefusedRandomStreamUnavailable`] under
-    /// `GAP(B3)` without fabricating a synthetic seed or mutating either endpoint.
+    /// Draw after the quota check and release the level stream before each transaction.
+    /// A neighbour may itself draw from the level during insertion.
     pub fn eject_checked(
         &mut self,
         host: &mut dyn ServerHost,
         store: &Arc<QioStore>,
         inventory: &dyn AdjacentItems,
-        mut random: Option<&mut dyn RandomSource>,
+        mut draw: impl FnMut(&mut dyn ServerHost) -> Option<f64>,
     ) -> Result<ExportOutcome, TransferError> {
         if inventory.slot_count(host) == 0 {
             return Ok(ExportOutcome::Completed {
@@ -934,15 +935,7 @@ impl QioExporter {
         let candidate_types = eject_map.len();
         let eject_chance = (MAX_EJECT_ATTEMPTS / candidate_types as f64).min(1.0);
         let randomize = eject_chance < 1.0;
-        if randomize && random.is_none() {
-            // GAP(B3): TileEntityQIOExporter.java:328 draws from `level.getRandom()` while
-            // transferring items; Sunrise cannot lend the level RNG alongside `&mut dyn ServerHost`.
-            if filterless {
-                eject_map.clear();
-                self.eject_buffer = eject_map;
-            }
-            return Ok(ExportOutcome::RefusedRandomStreamUnavailable { candidate_types });
-        }
+        let mut refused = false;
         let max_types = self.handler.max_transit_types();
         let max_count = self.handler.max_transit_count();
         let mut removed_types: Vec<ItemResource> = Vec::new();
@@ -951,14 +944,14 @@ impl QioExporter {
             if amount_removed == max_count || removed_types.len() == max_types as usize {
                 break;
             }
-            if randomize
-                && random
-                    .as_deref_mut()
-                    .expect("checked random presence above")
-                    .next_double()
-                    > eject_chance
-            {
-                continue;
+            if randomize {
+                let Some(roll) = draw(host) else {
+                    refused = true;
+                    break;
+                };
+                if roll > eject_chance {
+                    continue;
+                }
             }
             let amount_to_insert = (max_count - amount_removed).min(saturate(count));
             if amount_to_insert <= 0 {
@@ -979,6 +972,9 @@ impl QioExporter {
         }
         if filterless {
             self.eject_buffer = eject_map;
+        }
+        if refused {
+            return Ok(ExportOutcome::RefusedRandomStreamUnavailable { candidate_types });
         }
         Ok(ExportOutcome::Completed {
             moved: amount_removed,

@@ -258,7 +258,7 @@ fn start_gear_sound(host: &mut dyn ClientHost, gear: GearType, uuid: u128) {
     // `world.getPlayerByUUID(uuid)`: no position means no player, and no sound to start.
     let position = host
         .player(uuid)
-        .and_then(|player| player.entity().position(host));
+        .and_then(|player| player.body(host)?.entity().position(host));
     let (outcome, state) = {
         let mut sounds = lock(sounds());
         let outcome = sounds.start(uuid, slot, enabled, position, DEFAULT_SUBTITLE_FREQUENCY);

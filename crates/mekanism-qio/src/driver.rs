@@ -301,7 +301,7 @@ pub struct QioTile {
     network: Mutex<NetworkMemo>,
     /// Whether the frequency binding's place is set (the first tick that has a block entity).
     placed: bool,
-    /// Outcome of the exporter's most recent tick pass, including `GAP(B3)` refusals.
+    /// Outcome of the exporter's most recent tick pass, including unavailable level draws.
     last_export_outcome: Option<ExportOutcome>,
 }
 
@@ -1383,7 +1383,7 @@ impl QioTile {
     fn tick_variant(
         &mut self,
         host: &mut dyn ServerHost,
-        _level: LevelRef,
+        level: LevelRef,
         game_time: i64,
         network: Option<&SelectedNetwork>,
         identity_changed: bool,
@@ -1442,22 +1442,20 @@ impl QioTile {
             QioVariant::Exporter(exporter) => {
                 let needs_update = exporter.handler.component.tick(game_time, color, |_| {});
                 if let (Some(store), Some(neighbour)) = (store, neighbour) {
-                    // GAP(B3): TileEntityQIOExporter.java:328 draws from `level.getRandom()` while
-                    // transferring items whenever `ejectMap.size() > MAX_EJECT_ATTEMPTS` (100).
-                    // Sunrise's `LevelRef::with_random` cannot lend the host alongside the random
-                    // stream, so `tick_server_checked(..., None, ...)` executes deterministic
-                    // passes (`<= 100` types) directly and explicitly refuses `> 100` types
-                    // without inventing a synthetic seed.
-                    match exporter.tick_server_checked(host, store, neighbour, None, can_function) {
+                    match exporter.tick_server_checked(
+                        host,
+                        store,
+                        neighbour,
+                        |host| level.with_random(host, |random| random.next_double()),
+                        can_function,
+                    ) {
                         Ok(outcome) => {
                             if let ExportOutcome::RefusedRandomStreamUnavailable {
                                 candidate_types,
                             } = outcome
                             {
                                 log::warn!(
-                                    "mekanism: QIO exporter refused randomized export of \
-                                     {candidate_types} types (GAP(B3): live level RNG unavailable \
-                                     alongside host)"
+                                    "mekanism: QIO exporter stopped sampling {candidate_types} types because the level random stream was unavailable"
                                 );
                             }
                             self.last_export_outcome = Some(outcome);
@@ -2329,21 +2327,11 @@ mod tests {
         );
     }
 
-    /// TileEntityQIOExporter.java:326-340, GAP(B3): when > 100 candidate types require live
-    /// `level.getRandom()` draws during transfer, the exporter explicitly refuses without
-    /// fabricating a synthetic seed, mutating the level RNG, or moving items.
+    /// TileEntityQIOExporter.java:326-340: draw only for candidates visited before quota.
     #[test]
-    fn exporter_refuses_randomized_pass_over_100_types_without_inventing_seed() {
+    fn exporter_samples_the_live_level_only_until_its_type_quota() {
         let (mut host, stone) = test_host_with_stone();
         let level = host.fake.level.level();
-        let seed = 0x005E_EDB3_i64;
-        host.server_level_randoms
-            .insert(level, mod_api::LegacyRandomSource::new(seed));
-        let expected_first_draw = {
-            let mut probe = mod_api::LegacyRandomSource::new(seed);
-            mod_api::RandomSource::next_long(&mut probe)
-        };
-
         let sink_pos = [0, 64, 1];
         host.fake.level.set_block(sink_pos, "minecraft:chest");
         host.fake.level.block_entity(sink_pos).with_items(1);
@@ -2437,10 +2425,50 @@ mod tests {
                 .slots[0],
             None
         );
+
+        // Java Random(5189) gives 0.999980538 then 0.098714410. At 100/101 the
+        // first candidate is skipped and the second fills the one-type quota.
+        let mut candidates = Vec::new();
+        store.for_all_stored_types(|item, _| candidates.push(item.clone()));
+        host.server_level_randoms
+            .insert(level, mod_api::LegacyRandomSource::new(5189));
+        for tick in 2..=12 {
+            tile.tick_variant(
+                &mut host,
+                level,
+                tick,
+                Some(&network),
+                false,
+                Some(&neighbour),
+            );
+        }
+        assert_eq!(
+            tile.last_export_outcome(),
+            Some(ExportOutcome::Completed {
+                moved: 1,
+                types_moved: 1
+            })
+        );
+        assert_eq!(store.total_count(), 100);
+        assert_eq!(store.stored(&candidates[0]), 1);
+        assert_eq!(store.stored(&candidates[1]), 0);
+        let items = host
+            .fake
+            .level
+            .block_entity_at(sink_pos)
+            .unwrap()
+            .items
+            .as_ref()
+            .unwrap();
+        let stack = items.slots[0].as_ref().unwrap();
+        assert_eq!(stack.count(), 1);
+        assert_eq!(ItemResource::of(stack), candidates[1]);
+        let mut probe = mod_api::LegacyRandomSource::new(5189);
+        mod_api::RandomSource::next_double(&mut probe);
+        mod_api::RandomSource::next_double(&mut probe);
         assert_eq!(
             level.with_random(&mut host, |r| r.next_long()),
-            Some(expected_first_draw),
-            "level RNG must not be touched when refusing under GAP(B3)"
+            Some(mod_api::RandomSource::next_long(&mut probe))
         );
     }
 

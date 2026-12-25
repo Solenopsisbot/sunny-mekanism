@@ -553,6 +553,9 @@ mod tests {
     }
 
     impl GuiCanvas for RecordingCanvas<'_> {
+        fn end_portal(&mut self, _: [f32; 4]) -> Result<(), GuiDrawError> {
+            Err(GuiDrawError::Unavailable)
+        }
         fn size(&self) -> [f32; 2] {
             self.size
         }

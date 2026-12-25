@@ -6,8 +6,8 @@ use mekanism_api::radiation::capability::RadiationEntity;
 use mod_api::prelude::{LivingHost, ModStateHost, PlayersHost};
 use mod_api::testing::{FakeHost, engine_platform, with_mods};
 use mod_api::{
-    AttachmentStore, AttachmentStoreRead, Attachments, DimensionKey, Hooks, ModEntry, Mods,
-    Registrar, RegistrationContext, WorldEpoch,
+    AttachmentStore, AttachmentStoreRead, Attachments, DimensionKey, EntityId, Hooks, Incarnation,
+    ModEntry, Mods, Registrar, RegistrationContext, WorldEpoch,
 };
 
 mod_api::__install_engine_test_platform!();
@@ -111,8 +111,12 @@ impl ModStateHost for EntityHost {
 fn dose_is_live_for_a_living_entity_and_absent_for_a_nonliving_one() {
     // Capabilities.java:84-87 and RadiationEntity.java:27-35,81-89.
     with_manager(|manager| {
-        let mob = EntityRef::new(WorldEpoch::new(1), 1);
-        let item = EntityRef::new(mob.epoch(), 2);
+        let mob = EntityRef::new(
+            WorldEpoch::new(1),
+            EntityId::new(1).unwrap(),
+            Incarnation::ENTITY,
+        );
+        let item = EntityRef::new(mob.epoch(), EntityId::new(2).unwrap(), Incarnation::ENTITY);
         let mut host = EntityHost {
             living: mob,
             attachments: Attachments::default(),
@@ -237,7 +241,11 @@ fn immutable_read_refuses_parked_level_explicitly_under_b9() {
 fn dose_decays_by_javas_multiplier_and_refuses_private_sync_under_b9() {
     // RadiationEntity.java:82-90 + GeneralConfig.java:196 (targetDecayRate = 0.9995).
     with_manager(|manager| {
-        let mob = EntityRef::new(WorldEpoch::new(1), 9);
+        let mob = EntityRef::new(
+            WorldEpoch::new(1),
+            EntityId::new(9).unwrap(),
+            Incarnation::ENTITY,
+        );
         let mut host = EntityHost {
             living: mob,
             attachments: Attachments::default(),

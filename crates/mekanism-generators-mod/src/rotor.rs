@@ -380,6 +380,7 @@ impl mod_api::BlockEntityPart for RotorPart {
     /// `TileEntityTurbineRotor.writeReducedUpdatedTag` (`:199-203`).
     fn block_entity_update_tag(
         &self,
+        _host: &dyn mod_api::Host,
         event: &mut mod_api::BlockEntityUpdateTagEvent<'_>,
     ) -> Option<Compound> {
         let state = RotorState::load(event.entity.nbt());
@@ -455,12 +456,13 @@ impl mod_api::BlockEntityPart for RotorPart {
         drop_client_visualization(event.block_entity);
     }
 
-    fn on_chunk_unloaded(
-        &self,
-        _host: HostSide<'_>,
-        event: &mut mod_api::OnChunkUnloadedEvent<'_>,
-    ) {
-        drop_client_visualization(event.block_entity);
+    fn on_chunk_unloaded(&self, host: HostSide<'_>, event: &mut mod_api::OnChunkUnloadedEvent<'_>) {
+        if matches!(host, HostSide::Client(_)) {
+            drop_client_visualization(event.block_entity);
+            mekanism_generators_client::render::dispatch::with_registry(|registry| {
+                registry.remove_tile(event.block_entity.level(), event.pos);
+            });
+        }
     }
 }
 
@@ -726,6 +728,7 @@ impl mod_api::BlockPart for RotorInteractions {
         };
         let player = host.player(click.player)?;
         let level = player.level(host)?;
+        let entity = player.body(host)?.entity();
         let pos = from_array(click.pos);
         let removed = host.transaction(|host, _| -> Result<bool, String> {
             let mut column = Column {
@@ -747,8 +750,7 @@ impl mod_api::BlockPart for RotorInteractions {
                 Ok(None) => Ok(true),
                 Ok(Some(remainder)) => {
                     // `BlockTurbineRotor.java:63-65`: drop the blade if player inventory is full.
-                    let drop_at = player
-                        .entity()
+                    let drop_at = entity
                         .position(host)
                         .unwrap_or_else(|| click.pos.map(|v| f64::from(v) + 0.5));
                     level
@@ -763,7 +765,7 @@ impl mod_api::BlockPart for RotorInteractions {
         match removed {
             Ok(true) => {
                 let context = mod_api::GameEventContext {
-                    source_entity: Some(player.entity()),
+                    source_entity: Some(entity),
                     affected_state: None,
                 };
                 // `game_event` returns whether the event was accepted by a loaded level.

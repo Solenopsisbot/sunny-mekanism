@@ -529,6 +529,30 @@ impl LevelCasings {
         true
     }
 
+    /// Initial chunk sends and later block updates use the same live, reduced tile state.
+    pub fn update_tag(&self, pos: BlockPos) -> Option<Compound> {
+        let resident = self.tiles.get(&pos)?;
+        let mut tag = Compound::new();
+        match &resident.tile {
+            Tile::Controller(Some(controller)) => {
+                controller.write_update_tag(&mut tag, &self.multiblocks.structures);
+            }
+            Tile::Controller(None) => {
+                // Formation can precede the first server tick that elects a master.
+                let kind = self.nodes.0.get(&resident.entity)?.info.multiblock_type?;
+                let formed = self.formed(resident.entity, pos, kind).is_some();
+                tag.insert(serialization_constants::RENDERING.into(), Tag::Byte(0));
+                tag.insert(
+                    serialization_constants::HAS_STRUCTURE.into(),
+                    Tag::Byte(i8::from(formed)),
+                );
+            }
+            Tile::Structural(tile) => tile.write_update_tag(&mut tag),
+            Tile::Internal(tile) => tile.write_update_tag(&mut tag),
+        }
+        Some(tag)
+    }
+
     pub fn cache_id(&self, entity: mod_api::BlockEntityRef) -> Option<u128> {
         self.nodes.0.get(&entity)?.current().cache_id
     }

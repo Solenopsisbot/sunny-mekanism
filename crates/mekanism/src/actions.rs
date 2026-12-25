@@ -157,10 +157,11 @@ impl GearActions for Actions {
         value: gear::ModeChange,
         display: DisplayChange,
     ) -> Result<(), String> {
+        let body = player.body(host).ok_or("player body unavailable")?;
         step_mode(
             host,
             player,
-            &for_entity_slot(player.entity(), value.slot),
+            &for_entity_slot(body.entity(), value.slot),
             value.shift,
             display,
         )
@@ -602,10 +603,11 @@ impl ServerActions for Actions {
         player: PlayerRef,
         slot: EquipmentSlot,
     ) -> Option<Arc<dyn AnyRadialData>> {
+        let body = player.body(host)?;
         mekanism_tools_gear::registry::radial_data(
             host,
             player,
-            &for_entity_slot(player.entity(), slot),
+            &for_entity_slot(body.entity(), slot),
         )
     }
 
@@ -618,10 +620,13 @@ impl ServerActions for Actions {
         representation: i32,
     ) {
         // An inaccessible item, invalid selection or changed slot is a packet no-op.
+        let Some(body) = player.body(host) else {
+            return;
+        };
         mekanism_tools_gear::registry::set_radial_mode(
             host,
             player,
-            &for_entity_slot(player.entity(), slot),
+            &for_entity_slot(body.entity(), slot),
             path,
             representation,
         );
@@ -1501,7 +1506,10 @@ fn open_held_seismic_reader(
     stack: &ItemStack,
     replace: MenuReplace,
 ) -> Result<bool, ButtonOpenError> {
-    let Some((level, pos)) = player.level(host).zip(player.entity().block_position(host)) else {
+    let Some(body) = player.body(host) else {
+        return Ok(false);
+    };
+    let Some((level, pos)) = player.level(host).zip(body.entity().block_position(host)) else {
         return Ok(false);
     };
     if !crate::readers::is_chunk_vibrated(level, pos) {
@@ -1709,7 +1717,10 @@ impl MainInventory {
         &self,
         host: &mut dyn ServerHost,
     ) -> Option<Capability<dyn ResourceHandler<ItemResource>>> {
-        self.0.entity().capability(host, &mod_api::ENTITY_ITEMS, ())
+        self.0
+            .body(host)?
+            .entity()
+            .capability(host, &mod_api::ENTITY_ITEMS, ())
     }
 }
 
@@ -3847,11 +3858,10 @@ mod tests {
                             &mod_api::ENTITY_ITEMS,
                             mod_api::ALL_ENTITY_FAMILY,
                             |host, entity, ()| {
-                                let player = host
-                                    .players()
-                                    .server_players()
-                                    .into_iter()
-                                    .find(|p| p.entity() == entity)?;
+                                let player =
+                                    host.players().server_players().into_iter().find(|p| {
+                                        p.body(host).is_some_and(|body| body.entity() == entity)
+                                    })?;
                                 Some(Box::new(PlayerSlotsCap(player.uuid())))
                             },
                         );
@@ -4202,7 +4212,7 @@ mod tests {
                     let owner = host.fake.player(7).unwrap();
                     let intruder = host.fake.player(9).unwrap();
                     host.entity_positions
-                        .insert(owner.entity(), [8.5, 64.0, 8.5]);
+                        .insert(owner.body(&host).unwrap().entity(), [8.5, 64.0, 8.5]);
 
                     let dict_menu = host
                         .fake

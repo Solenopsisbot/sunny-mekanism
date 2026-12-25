@@ -167,7 +167,7 @@ impl mod_api::ItemPart for ItemConfigurationCard {
             HostSide::Client(host) => &**host,
         };
         let player = reader.player(event.player)?;
-        if !player.entity().is_shift_key_down(reader)? {
+        if !player.body(reader)?.entity().is_shift_key_down(reader)? {
             return Some(Pass);
         }
         if let HostSide::Server(host) = side {
@@ -206,7 +206,7 @@ impl mod_api::ItemPart for ItemConfigurationCard {
         let Some(place) = crate::parts::clicked_hand(host, player, event.hand, event.stack) else {
             return Some(Fail);
         };
-        let feedback = if player.entity().is_shift_key_down(host)? {
+        let feedback = if player.body(host)?.entity().is_shift_key_down(host)? {
             let block = target.configuration_data_type(host).id(host)?.to_owned();
             let name = target.config_card_name(host);
             let saved = target.write_configuration_data(host, player);

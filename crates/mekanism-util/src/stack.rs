@@ -19,7 +19,10 @@ pub fn get_state_for_placement(
     let Some(block) = host.item_block(stack.item()) else {
         return Ok(None);
     };
-    let entity = player.entity();
+    let entity = player
+        .body(host)
+        .ok_or(mod_api::PlacementStateError::Stale)?
+        .entity();
     let [yaw, pitch] = entity
         .rotation(host)
         .ok_or(mod_api::PlacementStateError::Stale)?;
@@ -36,6 +39,7 @@ pub fn get_state_for_placement(
     context.source = PlacementSource::Player {
         yaw,
         pitch,
+        rotation: None,
         sneaking,
     };
     context.replace_clicked = true;

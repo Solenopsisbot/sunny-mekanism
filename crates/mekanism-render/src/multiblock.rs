@@ -961,6 +961,9 @@ pub(crate) mod test_draw {
     }
 
     impl BlockEntityDrawContext for RecordingDraw {
+        fn entity(&mut self, _: &mod_api::GuiEntity) -> Result<(), mod_api::GuiEntityError> {
+            Err(mod_api::GuiEntityError::Unavailable)
+        }
         fn push(&mut self) {}
         fn pop(&mut self) {}
         fn translate(&mut self, _: [f32; 3]) {}
@@ -1192,6 +1195,9 @@ mod tests {
     fn translucent_cuboid_refuses_opaque_faking_under_gap_b11_5110() {
         struct Recorder(usize);
         impl BlockEntityDrawContext for Recorder {
+            fn entity(&mut self, _: &mod_api::GuiEntity) -> Result<(), mod_api::GuiEntityError> {
+                Err(mod_api::GuiEntityError::Unavailable)
+            }
             fn set_light(&mut self, _: u32) {}
             fn quad_uv(&mut self, _: &str, _: [[f32; 3]; 4], _: [[f32; 2]; 4], _: u32) -> bool {
                 self.0 += 1;
@@ -1285,6 +1291,9 @@ mod tests {
     fn fluid_box_records_face_mask_gap_for_non_bottom_omissions() {
         struct NoopDraw;
         impl BlockEntityDrawContext for NoopDraw {
+            fn entity(&mut self, _: &mod_api::GuiEntity) -> Result<(), mod_api::GuiEntityError> {
+                Err(mod_api::GuiEntityError::Unavailable)
+            }
             fn set_light(&mut self, _: u32) {}
             fn fluid_box(&mut self, _: &FluidStack, _: [f32; 6], _: FluidBoxOptions) {}
         }

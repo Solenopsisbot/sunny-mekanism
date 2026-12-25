@@ -1410,6 +1410,13 @@ mod tests {
             fn position(&self) -> [f64; 3] {
                 [0.0, 64.0, 0.0]
             }
+            fn bounding_box(&self) -> [[f64; 3]; 2] {
+                let half_width = f64::from(0.6_f32) / 2.0;
+                [
+                    [-half_width, 64.0, -half_width],
+                    [half_width, 64.0 + f64::from(1.8_f32), half_width],
+                ]
+            }
             fn delta_movement(&self) -> [f64; 3] {
                 [0.0, 0.0, 0.0]
             }

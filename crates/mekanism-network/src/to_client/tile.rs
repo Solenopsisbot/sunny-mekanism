@@ -516,6 +516,7 @@ mod tests {
             let overworld = fake.level.level();
             let stale_ref = LevelRef::new(overworld.epoch(), DimensionKey::END); // NOT registered in `extra_levels`.
             fake.players.join(1, 10, overworld);
+            let without_b = fake.players.clone();
             fake.players.join(2, 20, overworld);
             let mut host = TestHost::from(fake);
             let player_a = host.player(1).unwrap();
@@ -563,9 +564,9 @@ mod tests {
             assert!(!built, "stale level -> skip building reduced update tag");
             assert!(host.fake.payloads.is_empty());
 
-            // 4) Reload chunk, log out Player B (epoch bump): only live Player A receives it.
+            // 4) Reload chunk, log out Player B: only live Player A receives it.
             host.unloaded_chunks.remove(&(overworld, [2, 3]));
-            host.fake.players.get_mut(2).unwrap().entity = 21;
+            host.fake.players = without_b;
             let sent = send_update_tile_with(&mut host, overworld, pos, |_| {
                 built = true;
                 let mut tag = Compound::new();
@@ -701,6 +702,7 @@ mod tests {
         with_channels(|| {
             let mut fake = FakeHost::new();
             fake.join(11, 111);
+            let without_b = fake.players.clone();
             fake.join(22, 222);
             let mut host = TestHost::from(fake);
             let viewer_a = host.player(11).unwrap();
@@ -721,7 +723,7 @@ mod tests {
             assert_eq!(decoded.menu, token_a);
 
             // Player B logs out (stale handle) -> returns 0 and emits no payload.
-            host.fake.players.get_mut(22).unwrap().entity = 223;
+            host.fake.players = without_b;
             host.fake.payloads.clear();
             assert_eq!(
                 send_container_values(&mut host, viewer_b, token_b, &[(1, vec![9])]),

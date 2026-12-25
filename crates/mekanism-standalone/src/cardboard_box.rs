@@ -970,7 +970,6 @@ mod tests {
             keys,
             level_blocks,
             level_dimension,
-            level_ticking,
             player_interaction,
             player_modes
         )
@@ -1049,11 +1048,6 @@ mod tests {
         }
         fn messages(&self) -> &dyn mod_api::Messages {
             self.fake.messages()
-        }
-    }
-    impl mod_api::prelude::LevelTickingBackend for CardboardTestHost {
-        fn level_in_place(&self, level: LevelRef) -> bool {
-            level.in_place(&self.fake)
         }
     }
     impl mod_api::prelude::LevelDimensionBackend for CardboardTestHost {
@@ -1373,17 +1367,19 @@ mod tests {
                     (
                         h.fake.players.clone(),
                         h.fake.level.clone(),
-                        h.fake.payloads.clone(),
                         h.fake.menus.clone(),
+                        h.fake.payloads.clone(),
                         h.fake.attachments.clone(),
+                        h.fake.level_attachments.clone(),
                     )
                 },
-                |h, (players, level, payloads, menus, attachments)| {
+                |h, (players, level, menus, payloads, attachments, level_attachments)| {
                     h.fake.players = players;
                     h.fake.level = level;
                     h.fake.payloads = payloads;
                     h.fake.menus = menus;
-                    h.fake.attachments = attachments;
+                    h.fake.attachments.replace_contents(attachments);
+                    h.fake.level_attachments = level_attachments;
                 },
                 callback,
             );

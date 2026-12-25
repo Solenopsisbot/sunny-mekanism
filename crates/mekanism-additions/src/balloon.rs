@@ -583,7 +583,7 @@ impl BalloonItemPart {
             .spawn_entity(host, BALLOON_ENTITY_ID, at, &spawn)
             .ok_or(())?;
         self.state
-            .set(host, mod_api::Holder::Entity(balloon.id()), state)
+            .set(host, mod_api::Holder::Entity(balloon.id().get()), state)
             .map_err(|error| {
                 log::error!("Setting balloon attachment state: {error:?}");
             })
@@ -598,6 +598,7 @@ impl BalloonItemPart {
         placement: Placement,
     ) -> Option<()> {
         let level = player.level(host)?;
+        let source = player.body(host)?.entity();
         // `ItemStack.consume(1, player)` (`ItemBalloon.java:57,100,128`): creative players keep
         // their balloon stack.
         let infinite = player
@@ -644,7 +645,7 @@ impl BalloonItemPart {
             "minecraft:entity_place",
             placement.event_at,
             mod_api::GameEventContext {
-                source_entity: Some(player.entity()),
+                source_entity: Some(source),
                 affected_state: None,
             },
         );
@@ -716,7 +717,7 @@ impl BalloonItemPart {
         for balloon in balloons {
             let already_latched = match self.state.get_existing(
                 host,
-                mod_api::Holder::Entity(balloon.id()),
+                mod_api::Holder::Entity(balloon.id().get()),
                 |state| state.is_some_and(|s| s.is_latched_to(uuid)),
             ) {
                 Ok(found) => found,
@@ -762,7 +763,7 @@ impl mod_api::ItemPart for BalloonItemPart {
             return Some(InteractionResult::SuccessServer);
         };
         let player = host.player(event.player)?;
-        let entity = player.entity();
+        let entity = player.body(host)?.entity();
         let pos = entity.position(host)?;
         let right = mekanism_util::mekanism::entity_is_right_arm(host, entity, event.hand)?;
         let yaw = entity.body_yaw(host)?;
@@ -794,7 +795,7 @@ impl mod_api::ItemPart for BalloonItemPart {
             HostSide::Server(h) => &**h,
         };
         let player = reader.player(event.player)?;
-        if !player.entity().is_shift_key_down(reader)? {
+        if !player.body(reader)?.entity().is_shift_key_down(reader)? {
             return None;
         }
         let Some(pos) = self.block_latch(reader, player.level(reader)?, event.pos) else {
@@ -825,7 +826,7 @@ impl mod_api::ItemPart for BalloonItemPart {
             HostSide::Client(host) => (&**host, host.local_player()?),
             HostSide::Server(host) => (&**host, host.players().acting_player()?),
         };
-        if !player.entity().is_shift_key_down(reader)? {
+        if !player.body(reader)?.entity().is_shift_key_down(reader)? {
             return None;
         }
         if let HostSide::Server(host) = side {
@@ -955,8 +956,11 @@ impl BalloonPart {
         host: &mut dyn mod_api::Host,
         entity: EntityRef,
     ) -> Result<BalloonState, mod_api::AttachmentError> {
-        self.state
-            .get(host, mod_api::Holder::Entity(entity.id()), Clone::clone)
+        self.state.get(
+            host,
+            mod_api::Holder::Entity(entity.id().get()),
+            Clone::clone,
+        )
     }
 
     fn write(
@@ -967,7 +971,7 @@ impl BalloonPart {
     ) -> bool {
         match self
             .state
-            .set(host, mod_api::Holder::Entity(entity.id()), state)
+            .set(host, mod_api::Holder::Entity(entity.id().get()), state)
         {
             Ok(()) => true,
             Err(error) => {
@@ -1857,7 +1861,7 @@ mod lifecycle_tests {
                 },
             )
             .unwrap();
-            let holder = mod_api::Holder::Entity(host.balloon_entity.id());
+            let holder = mod_api::Holder::Entity(host.balloon_entity.id().get());
             state_key
                 .set(
                     &mut host,

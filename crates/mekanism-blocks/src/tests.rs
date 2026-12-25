@@ -51,6 +51,7 @@ fn facing_placement_uses_the_players_quadrant() {
         context.source = mod_api::PlacementSource::Player {
             yaw,
             pitch,
+            rotation: None,
             sneaking: false,
         };
         facing.placement_value(&context).map(str::to_owned)
@@ -71,6 +72,7 @@ fn six_way_facing_takes_up_and_down_from_pitch() {
         context.source = mod_api::PlacementSource::Player {
             yaw,
             pitch,
+            rotation: None,
             sneaking: false,
         };
         facing.placement_value(&context).map(str::to_owned)

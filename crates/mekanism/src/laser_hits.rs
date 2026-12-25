@@ -1480,6 +1480,7 @@ pub fn register_tile(
             registrar.block_container(
                 &block_key,
                 ModContainer {
+                    items_path: Vec::new(),
                     slots: 0,
                     faces: std::array::from_fn(|_| Vec::new()),
                     inputs: Vec::new(),
@@ -1832,7 +1833,7 @@ mod tests {
 
             host.fake.join(701, 41);
             let blocker = host.player(701).unwrap();
-            let blocker_entity = blocker.entity();
+            let blocker_entity = blocker.body(host).unwrap().entity();
             host.entity_positions
                 .insert(blocker_entity, [3.0, 64.5, 0.5]);
             host.entity_boxes
@@ -1910,7 +1911,7 @@ mod tests {
 
             host.fake.join(702, 43);
             let blocker = host.player(702).unwrap();
-            let blocker_entity = blocker.entity();
+            let blocker_entity = blocker.body(host).unwrap().entity();
             host.entity_positions
                 .insert(blocker_entity, [3.0, 64.5, 0.5]);
             host.entity_boxes
@@ -1972,7 +1973,7 @@ mod tests {
 
             host.fake.join(703, 44);
             let wearer = host.player(703).unwrap();
-            let wearer_entity = wearer.entity();
+            let wearer_entity = wearer.body(host).unwrap().entity();
             host.entity_positions
                 .insert(wearer_entity, [3.0, 64.5, 0.5]);
             host.entity_boxes
@@ -1984,13 +1985,13 @@ mod tests {
             let chest_key = host.item_key(&chest_id).unwrap();
             let plain_chest = ItemStack::of(chest_key);
             host.living_equipment.insert(
-                (wearer_entity.id(), EquipmentSlot::Chest as usize),
+                (wearer_entity.id().get(), EquipmentSlot::Chest as usize),
                 plain_chest.clone(),
             );
             // Without the module installed, no capability is offered (`ItemMekaSuitArmor.java:272`).
             assert!(
                 ItemPlace::Equipment {
-                    entity: wearer_entity.id(),
+                    entity: wearer_entity.id().get(),
                     slot: EquipmentSlot::Chest,
                 }
                 .capability(host, &LASER_DISSIPATION)
@@ -2007,12 +2008,12 @@ mod tests {
                 .write_to_stack(host, &mut upgraded_chest, &modules)
                 .expect("write module container");
             host.living_equipment.insert(
-                (wearer_entity.id(), EquipmentSlot::Chest as usize),
+                (wearer_entity.id().get(), EquipmentSlot::Chest as usize),
                 upgraded_chest,
             );
 
             let cap = ItemPlace::Equipment {
-                entity: wearer_entity.id(),
+                entity: wearer_entity.id().get(),
                 slot: EquipmentSlot::Chest,
             }
             .capability(host, &LASER_DISSIPATION)

@@ -304,7 +304,10 @@ impl CustomModule for GravitationalModulatingUnit {
             return;
         }
         let usage = Self::energy_usage().max(0) as u32;
-        let wearer = crate::damage::living_of(host, player.entity());
+        let Some(body) = player.body(host) else {
+            return;
+        };
+        let wearer = crate::damage::living_of(host, body.entity());
         // `bool` indicates whether energy was available; insufficient charge is a normal no-op.
         let _paid = module.use_all_energy(host, wearer, item_place, usage, Some(tx), true);
     }
@@ -445,7 +448,10 @@ impl CustomModule for HydrostaticRepulsorUnit {
         if !self.is_swim_boost(module) {
             return;
         }
-        if player.entity().is_in_water(host) != Some(true) {
+        let Some(body) = player.body(host) else {
+            return;
+        };
+        if body.entity().is_in_water(host) != Some(true) {
             return;
         }
         let usage = Self::swim_energy().max(0) as u32;
@@ -654,7 +660,10 @@ impl CustomModule for LocomotiveBoostingUnit {
     ) {
         // ModuleLocomotiveBoostingUnit.java:61-81: client prediction checks stored energy without
         // debiting the stack and applies the same throttled forward boost.
-        let entity = player.entity();
+        let Some(body) = player.body(host) else {
+            return;
+        };
+        let entity = body.entity();
         let fall_flying = host
             .living(entity)
             .and_then(|living| living.is_gliding(host))
@@ -689,7 +698,10 @@ impl CustomModule for LocomotiveBoostingUnit {
         tx: &TransactionContext,
     ) {
         // ModuleLocomotiveBoostingUnit.java:52-90: sprint boost debits once and moves relative.
-        let entity = player.entity();
+        let Some(body) = player.body(host) else {
+            return;
+        };
+        let entity = body.entity();
         let fall_flying = host
             .living(entity)
             .and_then(|living| living.is_gliding(host))
@@ -839,7 +851,10 @@ impl CustomModule for MagneticAttractionUnit {
         {
             return;
         }
-        let entity = player.entity();
+        let Some(body) = player.body(host) else {
+            return;
+        };
+        let entity = body.entity();
         let Some(level) = player.level(host) else {
             return;
         };

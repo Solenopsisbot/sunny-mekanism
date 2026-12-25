@@ -99,7 +99,7 @@ pub fn collect_armor_dissipation(host: &mut dyn ServerHost, entity: EntityRef) -
     let mut refraction_percent = 0.0_f32;
     for slot in HUMANOID_ARMOR_SLOTS {
         let place = ItemPlace::Equipment {
-            entity: entity.id(),
+            entity: entity.id().get(),
             slot,
         };
         if let Some(cap) = place.capability(host, &LASER_DISSIPATION) {

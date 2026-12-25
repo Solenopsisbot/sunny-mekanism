@@ -578,6 +578,7 @@ fn register_row(
             registrar.block_container(
                 &block_key,
                 mod_api::ModContainer {
+                    items_path: Vec::new(),
                     slots,
                     faces: std::array::from_fn(|_| Vec::new()),
                     inputs: Vec::new(),

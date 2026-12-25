@@ -359,9 +359,8 @@ impl ElectrolyticBreathingUnit {
         }
     }
 
-    fn mask_submerged_in_water(host: &dyn Host, player: PlayerRef) -> bool {
+    fn mask_submerged_in_water(host: &dyn Host, entity: mod_api::EntityRef) -> bool {
         // ModuleElectrolyticBreathingUnit.java:48-59
-        let entity = player.entity();
         if entity.is_under_water(host) == Some(true) {
             return true;
         }
@@ -397,12 +396,15 @@ impl CustomModule for ElectrolyticBreathingUnit {
         tx: &TransactionContext,
     ) {
         // ModuleElectrolyticBreathingUnit.java:43-97
-        let entity = player.entity();
+        let Some(body) = player.body(host) else {
+            return;
+        };
+        let entity = body.entity();
         let Some(level) = player.level(host) else {
             return;
         };
         let installed = module.installed_count();
-        let production_rate = if Self::mask_submerged_in_water(host, player) {
+        let production_rate = if Self::mask_submerged_in_water(host, entity) {
             Self::max_rate(installed)
         } else if entity.position(host).is_some_and(|pos| {
             let block_pos = [
@@ -595,7 +597,10 @@ impl CustomModule for NutritionalInjectionUnit {
             amount: 1,
             components: None,
         });
-        let wearer = crate::damage::living_of(host, player.entity());
+        let Some(body) = player.body(host) else {
+            return;
+        };
+        let wearer = crate::damage::living_of(host, body.entity());
         let wanted_paste = missing_food.saturating_mul(paste_per_food) as u32;
         let food_to_fill = match host.transaction(|host, sim_tx| {
             let extracted = fluid_handler
@@ -715,7 +720,10 @@ impl CustomModule for VisionEnhancementUnit {
         tx: &TransactionContext,
     ) {
         let usage = Self::energy_usage().max(0) as u32;
-        let wearer = crate::damage::living_of(host, player.entity());
+        let Some(body) = player.body(host) else {
+            return;
+        };
+        let wearer = crate::damage::living_of(host, body.entity());
         // Java's tick only pays the energy: night vision itself is a client effect it never
         // applies ("evaluate making the night vision module properly server side declarative").
         module.use_all_energy(host, wearer, item_place, usage, Some(tx), true);

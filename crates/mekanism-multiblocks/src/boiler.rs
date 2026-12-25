@@ -1249,17 +1249,19 @@ mod tests {
                     (
                         h.fake.players.clone(),
                         h.fake.level.clone(),
-                        h.fake.payloads.clone(),
                         h.fake.menus.clone(),
+                        h.fake.payloads.clone(),
                         h.fake.attachments.clone(),
+                        h.fake.level_attachments.clone(),
                     )
                 },
-                |h, (players, level, payloads, menus, attachments)| {
+                |h, (players, level, menus, payloads, attachments, level_attachments)| {
                     h.fake.players = players;
                     h.fake.level = level;
                     h.fake.payloads = payloads;
                     h.fake.menus = menus;
                     h.fake.attachments.replace_contents(attachments);
+                    h.fake.level_attachments = level_attachments;
                 },
                 callback,
             )

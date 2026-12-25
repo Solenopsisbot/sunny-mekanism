@@ -674,7 +674,10 @@ impl SeismicColumnView {
         let Some(level) = player.level(host) else {
             return;
         };
-        let Some(pos) = player.entity().block_position(host) else {
+        let Some(body) = player.body(host) else {
+            return;
+        };
+        let Some(pos) = body.entity().block_position(host) else {
             return;
         };
         match SeismicColumn::scan_level(host, level, pos, Some(player)) {

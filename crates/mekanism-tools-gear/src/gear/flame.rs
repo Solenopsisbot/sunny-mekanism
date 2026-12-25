@@ -548,7 +548,7 @@ impl FlameHandles {
         spawn.rotation = Some(rotation);
         spawn.owner = Some(owner);
         let flame = level.spawn_entity(host, FLAME_ENTITY_ID, merged_vec, &spawn)?;
-        if let Err(error) = self.mode.set(host, Holder::Entity(flame.id()), mode) {
+        if let Err(error) = self.mode.set(host, Holder::Entity(flame.id().get()), mode) {
             log::error!("mekanism: failed to set flame mode attachment: {error:?}");
             let _ = flame.discard(host); // discard failed-init entity; bool only reports if live
             return None;
@@ -561,14 +561,14 @@ impl FlameHandles {
     pub fn mode_of(&self, host: &dyn Host, flame: EntityRef) -> FlamethrowerMode {
         match self
             .mode
-            .read(host, Holder::Entity(flame.id()), |m| m.copied())
+            .read(host, Holder::Entity(flame.id().get()), |m| m.copied())
         {
             Ok(Some(mode)) => mode,
             Ok(None) => FlamethrowerMode::DEFAULT,
             Err(error) => {
                 log::error!(
                     "mekanism: reading flamethrower_mode on flame {}: {error:?}",
-                    flame.id()
+                    flame.id().get()
                 );
                 FlamethrowerMode::DEFAULT
             }
@@ -1074,7 +1074,7 @@ impl FlamePart {
             return;
         };
         let owner = flame.owner(host);
-        let holder = Holder::Entity(flame.id());
+        let holder = Holder::Entity(flame.id().get());
 
         let mut proj_state = match self.handles.state.read(host, holder, |s| s.copied()) {
             Ok(Some(state)) => state,
@@ -1082,7 +1082,7 @@ impl FlamePart {
             Err(error) => {
                 log::error!(
                     "mekanism: reading flame_state on flame {}: {error:?}",
-                    flame.id()
+                    flame.id().get()
                 );
                 FlameProjectileState::default()
             }
@@ -1110,14 +1110,14 @@ impl FlamePart {
         if state_dirty && let Err(error) = self.handles.state.set(host, holder, proj_state) {
             log::error!(
                 "mekanism: writing flame_state on flame {}: {error:?}",
-                flame.id()
+                flame.id().get()
             );
         }
 
         let Some(tick_count) = flame.tick_count(host) else {
             log::error!(
                 "mekanism: flame {} missing tick_count during general_entity_tick",
-                flame.id()
+                flame.id().get()
             );
             return;
         };
@@ -1144,10 +1144,13 @@ impl FlamePart {
             }
             Ok(ClipOutcome::Miss | ClipOutcome::Unloaded { .. }) | Ok(_) => {}
             Err(ClipError::StaleLevel | ClipError::NonFiniteRay) => {
-                log::error!("mekanism: flame {} block clip failed", flame.id());
+                log::error!("mekanism: flame {} block clip failed", flame.id().get());
             }
             Err(error) => {
-                log::error!("mekanism: flame {} block clip error: {error:?}", flame.id());
+                log::error!(
+                    "mekanism: flame {} block clip error: {error:?}",
+                    flame.id().get()
+                );
             }
         }
 
@@ -1177,7 +1180,7 @@ impl FlamePart {
             Err(error) => {
                 log::error!(
                     "mekanism: flame {} entity raytrace failed: {error:?}",
-                    flame.id()
+                    flame.id().get()
                 );
             }
         }
@@ -1206,7 +1209,7 @@ impl FlamePart {
         if !discarded && let Err(error) = flame.set_pos(host, motion_vec) {
             log::error!(
                 "mekanism: flame {} set_pos({motion_vec:?}) failed: {error:?}",
-                flame.id()
+                flame.id().get()
             );
         }
     }

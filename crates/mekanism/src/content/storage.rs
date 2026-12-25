@@ -395,6 +395,7 @@ pub fn declare_menu_container(
     registrar.block_container(
         &block,
         mod_api::ModContainer {
+            items_path: Vec::new(),
             slots,
             // A projected layout's sides are the automation handler's to resolve
             // (storage/automation.rs); the static faces stay empty so that no side the

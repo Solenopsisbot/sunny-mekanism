@@ -1358,7 +1358,7 @@ impl ItemPart for PersonalStorageItemPart {
         match host {
             HostSide::Server(host) => {
                 let player = host.player(event.player)?;
-                if player.entity().is_shift_key_down(host) == Some(true) {
+                if player.body(host)?.entity().is_shift_key_down(host) == Some(true) {
                     return None;
                 }
                 Some(open_held_storage(
@@ -1371,7 +1371,7 @@ impl ItemPart for PersonalStorageItemPart {
             }
             HostSide::Client(host) => {
                 let player = host.player(event.player)?;
-                if player.entity().is_shift_key_down(host) == Some(true) {
+                if player.body(host)?.entity().is_shift_key_down(host) == Some(true) {
                     return None;
                 }
                 Some(InteractionResult::SuccessServer)
@@ -1771,6 +1771,7 @@ pub fn register_block(
     registrar.block_container(
         &block_key,
         ModContainer {
+            items_path: Vec::new(),
             slots: PERSONAL_STORAGE_SLOTS,
             faces: std::array::from_fn(|_| all_slots.clone()),
             inputs: all_slots.clone(),

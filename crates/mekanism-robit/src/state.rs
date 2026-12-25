@@ -329,7 +329,7 @@ impl RobitStateHandle {
     }
 
     fn holder(&self) -> Holder {
-        Holder::Entity(self.entity.id())
+        Holder::Entity(self.entity.id().get())
     }
 
     /// A copy of the state, or the default when the entity carries none yet.
@@ -378,7 +378,7 @@ impl RobitStateHandle {
     /// another level.
     pub fn owner_entity(&self, host: &dyn Host) -> Option<EntityRef> {
         let uuid = self.owner(host)?;
-        host.player(uuid).map(|player| player.entity())
+        Some(host.player(uuid)?.body(host)?.entity())
     }
 
     /// Writes the owner and its cached name (`setOwnerUUID`), answering what it wrote.

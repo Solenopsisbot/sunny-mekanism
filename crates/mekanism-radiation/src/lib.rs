@@ -342,7 +342,9 @@ impl RadiationPackage {
         let Some(manager) = self.manager() else {
             return;
         };
-        manager.tick_living(host, player.entity());
+        if let Some(body) = player.body(host) {
+            manager.tick_living(host, body.entity());
+        }
     }
 
     /// The level's meltdowns, saved under `mekanism:meltdown_data`

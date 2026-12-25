@@ -923,7 +923,7 @@ impl LivingBackendMut for TestHost {
         {
             return Ok(false);
         }
-        let key = (living.entity().id(), slot as usize);
+        let key = (living.entity().id().get(), slot as usize);
         match stack {
             Some(stack) => {
                 self.living_equipment.insert(key, stack);
@@ -1109,15 +1109,8 @@ impl PlayerModesBackend for TestHost {
         player.has_infinite_materials(&self.fake)
     }
     fn player_is_secondary_use_active(&self, player: PlayerRef) -> Option<bool> {
-        if PlayersHost::player(&self.fake, player.uuid()) != Some(player) {
-            return None;
-        }
-        Some(
-            self.sneaking
-                .get(&player.entity())
-                .copied()
-                .unwrap_or(false),
-        )
+        let entity = player.body(self)?.entity();
+        Some(self.sneaking.get(&entity).copied().unwrap_or(false))
     }
     fn player_can_use_game_master_blocks(&self, player: PlayerRef) -> Option<bool> {
         <FakeHost as PlayerModesBackend>::player_can_use_game_master_blocks(&self.fake, player)
@@ -1192,7 +1185,7 @@ pub(super) fn ray_trace_nearest(
         .entity_positions
         .keys()
         .filter(|e| !host.sim.discarded.contains(e) && host.entity_level(**e) == Some(level))
-        .map(|e| (e.id(), *e))
+        .map(|e| (e.id().get(), *e))
         .collect();
     entities.sort_unstable_by_key(|(id, _)| *id);
 

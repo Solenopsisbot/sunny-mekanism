@@ -292,6 +292,7 @@ impl mod_api::ItemPart for ItemDictionary {
             mod_api::HostSide::Client(host) => {
                 let player = host.player(event.player)?;
                 player
+                    .body(host)?
                     .entity()
                     .is_shift_key_down(host)?
                     .then_some(mod_api::InteractionResult::SuccessServer)

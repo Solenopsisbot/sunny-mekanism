@@ -355,7 +355,7 @@ mod tests {
             for id in 1..=4 {
                 fake.join(u128::from(id), id);
             }
-            let tracked = fake.player(1).unwrap().entity();
+            let tracked = fake.player(1).unwrap().body(&fake).unwrap().entity();
             let watchers = [fake.player(2).unwrap(), fake.player(4).unwrap()];
             let mut host = TestHost::from(fake);
             host.trackers.insert(tracked, watchers.to_vec());
@@ -390,8 +390,10 @@ mod tests {
         with_channels(|| {
             let mut fake = FakeHost::new();
             fake.join(10, 100);
-            fake.join(20, 200);
             fake.join(30, 300);
+            let mut rejoined = fake.players.clone();
+            rejoined.join(20, 201, fake.level.level());
+            fake.join(20, 200);
             let mut host = TestHost::from(fake);
             let player_b = host.player(20).unwrap();
             let data_a = PlayerData {
@@ -413,8 +415,17 @@ mod tests {
                 data_a
             );
 
-            // Simulate Player B logging out and rejoining with a new entity handle (stale epoch).
-            host.fake.players.get_mut(20).unwrap().entity = 201;
+            // A respawn changes the body, but the same account still receives direct payloads.
+            host.fake.players.get_mut(20).unwrap().entity = 202;
+            host.fake.payloads.clear();
+            assert_eq!(
+                send(&mut host, player_b, &data_a).unwrap(),
+                Ok(PayloadAccepted::Queued)
+            );
+            assert_eq!(host.fake.payloads[0].player, player_b);
+
+            // Simulate Player B logging out and rejoining with a new player record.
+            host.fake.players = rejoined;
             host.fake.payloads.clear();
             assert_eq!(
                 send(&mut host, player_b, &data_a).unwrap(),
@@ -437,17 +448,18 @@ mod tests {
             let nether_ref = LevelRef::new(overworld.epoch(), DimensionKey::NETHER);
             fake.players.join(1, 11, overworld);
             fake.players.join(2, 12, overworld);
-            fake.players.join(3, 13, overworld);
             fake.players.join(4, 14, nether_ref);
+            let without_c = fake.players.clone();
+            fake.players.join(3, 13, overworld);
             let mut host = TestHost::from(fake);
             host.extra_levels.push(nether_ref);
 
-            let player_a = host.player(1).unwrap();
+            let player_a = host.player(1).unwrap().body(&host).unwrap();
             let player_b = host.player(2).unwrap();
             let player_c = host.player(3).unwrap();
             // Player C logs out (handle bumped) while still present in the tracker list; Player D
             // is in the Nether and never tracks Player A.
-            host.fake.players.get_mut(3).unwrap().entity = 130;
+            host.fake.players = without_c;
             host.trackers
                 .insert(player_a.entity(), vec![player_b, player_c]);
 
@@ -494,9 +506,10 @@ mod tests {
             let mut fake = FakeHost::new();
             fake.join(100, 1);
             fake.join(200, 2);
+            let without_c = fake.players.clone();
             fake.join(300, 3);
             let mut host = TestHost::from(fake);
-            let player_a = host.player(100).unwrap();
+            let player_a = host.player(100).unwrap().body(&host).unwrap();
             let player_b = host.player(200).unwrap();
             let player_c = host.player(300).unwrap();
             host.trackers.insert(player_a.entity(), vec![player_b]);
@@ -549,8 +562,7 @@ mod tests {
             }
 
             // 4) Dropping Player C (logout) removes them from future broadcast resets.
-            let _ = player_c;
-            host.fake.players.get_mut(300).unwrap().entity = 301;
+            host.fake.players = without_c;
             host.fake.payloads.clear();
             assert_eq!(
                 send_reset(&mut host, player_c, 100).unwrap(),

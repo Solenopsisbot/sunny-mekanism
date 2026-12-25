@@ -236,7 +236,7 @@ mod tests {
             entry.set_game_mode(GameMode::Creative);
         }
         let player = host.player(uuid).expect("joined player handle");
-        let entity = player.entity();
+        let entity = player.body(host).unwrap().entity();
         host.entity_positions.insert(entity, pos);
         host.entity_rotations.insert(entity, [yaw, pitch]);
         host.sim
@@ -354,8 +354,10 @@ mod tests {
                 0.0,
                 false,
             );
+            let survival_player_body = survival_player.body(&host).unwrap();
             let creative_player =
                 seed_player(&mut host, 2, 102, "Alex", [10.0, 64.0, 0.0], 0.0, 0.0, true);
+            let creative_player_body = creative_player.body(&host).unwrap();
 
             // External capability check (`MekanismItems.java:226–230`): insert hydrogen, forbid extract.
             let empty_stack = flamethrower_stack(&host, 0, FlamethrowerMode::Heat);
@@ -402,7 +404,7 @@ mod tests {
                     stack: &empty_stack,
                     hand: Hand::Main,
                     player: survival_player.uuid(),
-                    player_entity_id: survival_player.entity().id() as i32,
+                    player_entity_id: survival_player_body.wire_id(),
                     result: &mut empty_use_result,
                 },
             );
@@ -412,12 +414,12 @@ mod tests {
                 part.server_use_tick(
                     &mut host,
                     &empty_stack,
-                    Some(survival_player.entity().id() as i32),
+                    Some(survival_player_body.wire_id()),
                     72_000,
                 ),
                 FlamethrowerTickOutcome::ReleasedNoFuel
             );
-            assert_eq!(host.sim.released_using, vec![survival_player.entity()]);
+            assert_eq!(host.sim.released_using, vec![survival_player_body.entity()]);
             host.sim.released_using.clear();
 
             // Survival with 2 mB hydrogen in Heat mode.
@@ -436,7 +438,7 @@ mod tests {
                     stack: &fueled,
                     hand: Hand::Main,
                     player: survival_player.uuid(),
-                    player_entity_id: survival_player.entity().id() as i32,
+                    player_entity_id: survival_player_body.wire_id(),
                     result: &mut fueled_use_result,
                 },
             );
@@ -450,7 +452,9 @@ mod tests {
                 Some(&1)
             );
             assert_eq!(
-                host.sim.living_using_hand.get(&survival_player.entity()),
+                host.sim
+                    .living_using_hand
+                    .get(&survival_player_body.entity()),
                 Some(&Hand::Main)
             );
             let mut use_on_result = None;
@@ -463,7 +467,7 @@ mod tests {
                     hand: Hand::Main,
                     hit: BlockHit::new([0.5, 64.0, 1.5], [0, 1, 0], false),
                     player: survival_player.uuid(),
-                    player_entity_id: survival_player.entity().id() as i32,
+                    player_entity_id: survival_player_body.wire_id(),
                     result: &mut use_on_result,
                 },
             );
@@ -473,7 +477,7 @@ mod tests {
             let first = part.server_use_tick(
                 &mut host,
                 &fueled,
-                Some(survival_player.entity().id() as i32),
+                Some(survival_player_body.wire_id()),
                 72_000,
             );
             let first_flame = match first {
@@ -495,7 +499,7 @@ mod tests {
             let second = part.server_use_tick(
                 &mut host,
                 &after_first,
-                Some(survival_player.entity().id() as i32),
+                Some(survival_player_body.wire_id()),
                 71_999,
             );
             assert!(matches!(
@@ -515,24 +519,24 @@ mod tests {
                 part.server_use_tick(
                     &mut host,
                     &after_second,
-                    Some(survival_player.entity().id() as i32),
+                    Some(survival_player_body.wire_id()),
                     71_998,
                 ),
                 FlamethrowerTickOutcome::ReleasedNoFuel
             );
             assert_eq!(host.sim.spawned_entities.len(), spawned_before);
-            assert_eq!(host.sim.released_using, vec![survival_player.entity()]);
+            assert_eq!(host.sim.released_using, vec![survival_player_body.entity()]);
 
             // Creative with 1 mB hydrogen: spawns flame without debiting gas.
             let creative_fueled = flamethrower_stack(&host, 1, FlamethrowerMode::Inferno);
             set_main_hand(&mut host, creative_player, creative_fueled.clone());
             host.sim
                 .living_using_hand
-                .insert(creative_player.entity(), Hand::Main);
+                .insert(creative_player_body.entity(), Hand::Main);
             let creative_tick = part.server_use_tick(
                 &mut host,
                 &creative_fueled,
-                Some(creative_player.entity().id() as i32),
+                Some(creative_player_body.wire_id()),
                 72_000,
             );
             let creative_flame = match creative_tick {
@@ -559,7 +563,7 @@ mod tests {
                 part.server_use_tick(
                     &mut host,
                     &creative_empty,
-                    Some(creative_player.entity().id() as i32),
+                    Some(creative_player_body.wire_id()),
                     71_999,
                 ),
                 FlamethrowerTickOutcome::ReleasedNoFuel
@@ -608,19 +612,16 @@ mod tests {
                 0.0,
                 false,
             );
+            let player_body = player.body(&host).unwrap();
             let fueled = flamethrower_stack(&host, 5, FlamethrowerMode::Heat);
             set_main_hand(&mut host, player, fueled.clone());
             host.sim
                 .living_using_hand
-                .insert(player.entity(), Hand::Main);
+                .insert(player_body.entity(), Hand::Main);
 
             let part = FlamethrowerPart::new(Flamethrower::capacity(), flame_handles);
-            let outcome = part.server_use_tick(
-                &mut host,
-                &fueled,
-                Some(player.entity().id() as i32),
-                72_000,
-            );
+            let outcome =
+                part.server_use_tick(&mut host, &fueled, Some(player_body.wire_id()), 72_000);
             assert_eq!(
                 outcome,
                 FlamethrowerTickOutcome::Fired {
@@ -660,10 +661,11 @@ mod tests {
                 0.0,
                 false,
             );
+            let player_body = player.body(&host).unwrap();
             let flame = match flame_handles.spawn_from_owner_with_noise(
                 &mut host,
                 level,
-                player.entity(),
+                player_body.entity(),
                 Hand::Main,
                 FlamethrowerMode::Combat,
                 [0.0; 3],
@@ -735,12 +737,13 @@ mod tests {
                 0.0,
                 false,
             );
+            let owner_body = owner.body(&host).unwrap();
 
             // 1. Normal living target: hurt 10.0 + ignite 100 ticks + discard flame.
             let flame_1 = match flame_handles.spawn_from_owner_with_noise(
                 &mut host,
                 level,
-                owner.entity(),
+                owner_body.entity(),
                 Hand::Main,
                 FlamethrowerMode::Combat,
                 [0.0; 3],
@@ -753,7 +756,7 @@ mod tests {
                 &mut host,
                 level,
                 flame_1,
-                Some(owner.entity()),
+                Some(owner_body.entity()),
                 FlamethrowerMode::Combat,
                 Some(true),
                 mob,
@@ -763,7 +766,7 @@ mod tests {
             assert_eq!(host.sim.hurt_events[0].damage_type, "mekanism:flamethrower");
             assert_eq!(host.sim.hurt_events[0].amount, 10.0);
             assert_eq!(host.sim.hurt_events[0].direct, Some(flame_1));
-            assert_eq!(host.sim.hurt_events[0].causing, Some(owner.entity()));
+            assert_eq!(host.sim.hurt_events[0].causing, Some(owner_body.entity()));
             assert_eq!(host.sim.fire_ticks.get(&mob), Some(&100));
             assert_eq!(flame_1.is_alive(&host), Some(false));
 
@@ -774,7 +777,7 @@ mod tests {
             let flame_2 = match flame_handles.spawn_from_owner_with_noise(
                 &mut host,
                 level,
-                owner.entity(),
+                owner_body.entity(),
                 Hand::Main,
                 FlamethrowerMode::Combat,
                 [0.0; 3],
@@ -786,7 +789,7 @@ mod tests {
                 &mut host,
                 level,
                 flame_2,
-                Some(owner.entity()),
+                Some(owner_body.entity()),
                 FlamethrowerMode::Combat,
                 Some(true),
                 blaze,
@@ -806,13 +809,14 @@ mod tests {
                 0.0,
                 false,
             );
+            let invuln_body = invuln.body(&host).unwrap();
             host.sim
                 .player_abilities
                 .insert(invuln, player_abilities(true, false));
             let flame_3 = match flame_handles.spawn_from_owner_with_noise(
                 &mut host,
                 level,
-                owner.entity(),
+                owner_body.entity(),
                 Hand::Main,
                 FlamethrowerMode::Combat,
                 [0.0; 3],
@@ -824,25 +828,26 @@ mod tests {
                 &mut host,
                 level,
                 flame_3,
-                Some(owner.entity()),
+                Some(owner_body.entity()),
                 FlamethrowerMode::Combat,
                 Some(true),
-                invuln.entity(),
+                invuln_body.entity(),
             ));
             assert!(host.sim.hurt_events.is_empty());
             assert_eq!(flame_3.is_alive(&host), Some(true));
 
             // 4. PvP-denied ally player: no hurt AND flame NOT discarded.
             let ally = seed_player(&mut host, 3, 103, "Ally", [0.0, 64.0, 6.0], 0.0, 0.0, false);
+            let ally_body = ally.body(&host).unwrap();
             host.sim.pvp_denied.insert((owner, ally));
             assert!(!flame_handles.on_hit_entity(
                 &mut host,
                 level,
                 flame_3,
-                Some(owner.entity()),
+                Some(owner_body.entity()),
                 FlamethrowerMode::Combat,
                 Some(true),
-                ally.entity(),
+                ally_body.entity(),
             ));
             assert!(host.sim.hurt_events.is_empty());
             assert_eq!(flame_3.is_alive(&host), Some(true));
@@ -858,7 +863,7 @@ mod tests {
                 &mut host,
                 level,
                 flame_3,
-                Some(owner.entity()),
+                Some(owner_body.entity()),
                 FlamethrowerMode::Combat,
                 Some(true),
                 item_destroy,
@@ -872,7 +877,7 @@ mod tests {
             let flame_4 = match flame_handles.spawn_from_owner_with_noise(
                 &mut host,
                 level,
-                owner.entity(),
+                owner_body.entity(),
                 Hand::Main,
                 FlamethrowerMode::Combat,
                 [0.0; 3],
@@ -884,7 +889,7 @@ mod tests {
                 &mut host,
                 level,
                 flame_4,
-                Some(owner.entity()),
+                Some(owner_body.entity()),
                 FlamethrowerMode::Combat,
                 Some(false),
                 item_keep,
@@ -897,7 +902,7 @@ mod tests {
             let flame_5 = match flame_handles.spawn_from_owner_with_noise(
                 &mut host,
                 level,
-                owner.entity(),
+                owner_body.entity(),
                 Hand::Main,
                 FlamethrowerMode::Combat,
                 [0.0; 3],
@@ -909,7 +914,7 @@ mod tests {
                 &mut host,
                 level,
                 Some(flame_5),
-                Some(owner.entity()),
+                Some(owner_body.entity()),
                 FlamethrowerMode::Combat,
                 [3.0, 64.5, 3.0],
                 &clip_hit(block_pos, BlockFace::North, [3.0, 64.5, 3.0]),
@@ -976,6 +981,7 @@ mod tests {
                 0.0,
                 false,
             );
+            let owner_body = owner.body(&host).unwrap();
 
             // 1. Fresh dropped smeltable stack (`tick_count == 100`): preserved, NOT smelted.
             let fresh = spawn_world_entity(&mut host, 201, "minecraft:item", [0.0, 64.0, 2.0]);
@@ -986,7 +992,7 @@ mod tests {
             let f1 = match flame_handles.spawn_from_owner_with_noise(
                 &mut host,
                 level,
-                owner.entity(),
+                owner_body.entity(),
                 Hand::Main,
                 FlamethrowerMode::Heat,
                 [0.0; 3],
@@ -998,7 +1004,7 @@ mod tests {
                 &mut host,
                 level,
                 f1,
-                Some(owner.entity()),
+                Some(owner_body.entity()),
                 FlamethrowerMode::Heat,
                 Some(true),
                 fresh,
@@ -1012,7 +1018,7 @@ mod tests {
             let f2 = match flame_handles.spawn_from_owner_with_noise(
                 &mut host,
                 level,
-                owner.entity(),
+                owner_body.entity(),
                 Hand::Main,
                 FlamethrowerMode::Heat,
                 [0.0; 3],
@@ -1024,7 +1030,7 @@ mod tests {
                 &mut host,
                 level,
                 f2,
-                Some(owner.entity()),
+                Some(owner_body.entity()),
                 FlamethrowerMode::Heat,
                 Some(true),
                 fresh,
@@ -1050,7 +1056,7 @@ mod tests {
             let f3 = match flame_handles.spawn_from_owner_with_noise(
                 &mut host,
                 level,
-                owner.entity(),
+                owner_body.entity(),
                 Hand::Main,
                 FlamethrowerMode::Heat,
                 [0.0; 3],
@@ -1062,7 +1068,7 @@ mod tests {
                 &mut host,
                 level,
                 f3,
-                Some(owner.entity()),
+                Some(owner_body.entity()),
                 FlamethrowerMode::Heat,
                 Some(true),
                 unsmeltable,
@@ -1076,7 +1082,7 @@ mod tests {
                 &mut host,
                 level,
                 None,
-                Some(owner.entity()),
+                Some(owner_body.entity()),
                 FlamethrowerMode::Heat,
                 [2.0, 64.5, 2.0],
                 &clip_hit(smelt_pos, BlockFace::Up, [2.5, 65.0, 2.5]),
@@ -1101,7 +1107,7 @@ mod tests {
                 &mut host,
                 level,
                 None,
-                Some(owner.entity()),
+                Some(owner_body.entity()),
                 FlamethrowerMode::Heat,
                 [3.0, 64.5, 2.0],
                 &clip_hit(protected_pos, BlockFace::Up, [3.5, 65.0, 2.5]),
@@ -1119,7 +1125,7 @@ mod tests {
                 &mut host,
                 level,
                 None,
-                Some(owner.entity()),
+                Some(owner_body.entity()),
                 FlamethrowerMode::Heat,
                 [4.0, 64.5, 2.0],
                 &clip_hit(ore_pos, BlockFace::Up, [4.5, 65.0, 2.5]),
@@ -1175,6 +1181,7 @@ mod tests {
                 0.0,
                 false,
             );
+            let owner_body = owner.body(&host).unwrap();
 
             // 1. Inferno on stone top -> places `minecraft:fire` at [0, 65, 2].
             let hit_stone = [0, 64, 2];
@@ -1188,7 +1195,7 @@ mod tests {
                 &mut host,
                 level,
                 None,
-                Some(owner.entity()),
+                Some(owner_body.entity()),
                 FlamethrowerMode::Inferno,
                 [0.5, 65.2, 2.5],
                 &clip_hit(hit_stone, BlockFace::Up, [0.5, 65.0, 2.5]),
@@ -1212,7 +1219,7 @@ mod tests {
                 &mut host,
                 level,
                 None,
-                Some(owner.entity()),
+                Some(owner_body.entity()),
                 FlamethrowerMode::Inferno,
                 [1.5, 65.2, 2.5],
                 &clip_hit(hit_soul, BlockFace::Up, [1.5, 65.0, 2.5]),
@@ -1237,7 +1244,7 @@ mod tests {
                 &mut host,
                 level,
                 None,
-                Some(owner.entity()),
+                Some(owner_body.entity()),
                 FlamethrowerMode::Inferno,
                 [2.5, 65.2, 2.5],
                 &clip_hit(hit_denied, BlockFace::Up, [2.5, 65.0, 2.5]),
@@ -1261,7 +1268,7 @@ mod tests {
             let flame = match flame_handles.spawn_from_owner_with_noise(
                 &mut host,
                 level,
-                owner.entity(),
+                owner_body.entity(),
                 Hand::Main,
                 FlamethrowerMode::Inferno,
                 [0.0; 3],
@@ -1275,7 +1282,7 @@ mod tests {
                 &mut host,
                 level,
                 Some(flame),
-                Some(owner.entity()),
+                Some(owner_body.entity()),
                 FlamethrowerMode::Inferno,
                 [3.5, 64.5, 2.5],
                 &clip_hit(water_pos, BlockFace::Up, [3.5, 65.0, 2.5]),

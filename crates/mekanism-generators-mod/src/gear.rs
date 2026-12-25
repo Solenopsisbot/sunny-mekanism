@@ -51,7 +51,7 @@ impl ChargingUnit {
         let level = player.level(host)?;
         match self.0 {
             ModuleGear::Helmet => {
-                let [x, eye_y, z] = player.entity().eye_position(host)?;
+                let [x, eye_y, z] = player.body(host)?.entity().eye_position(host)?;
                 let panel = [
                     x.floor() as i32,
                     (eye_y + 0.2).floor() as i32,

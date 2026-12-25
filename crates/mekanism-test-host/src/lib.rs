@@ -178,7 +178,7 @@ pub struct TestHost {
     pub server_level_randoms: HashMap<LevelRef, LegacyRandomSource>,
     /// Per-level client random streams lent by `LevelRef::with_random`.
     pub client_level_randoms: HashMap<LevelRef, LegacyRandomSource>,
-    /// The level currently in place for [`LevelRef::in_place`]; defaults to `fake.level.level()`.
+    /// The active level for ticking and unqualified attachment access; defaults to `fake.level.level()`.
     pub active_level: Option<LevelRef>,
     /// Per-holder attachment maps for players and entities (`Holder::Player`, `Holder::Entity`),
     /// keeping multiple players/entities isolated rather than sharing `fake.attachments`.
@@ -389,6 +389,7 @@ mod_api::impl_backend_areas!(
         client_input,
         data_maps,
         effects,
+        entities,
         entity_air_fluids,
         entity_damage,
         entity_fire_frost,

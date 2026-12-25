@@ -208,7 +208,10 @@ pub fn client_tick_pre(host: &mut dyn ClientHost) {
     let Some(player) = host.local_player() else {
         return;
     };
-    let entity = player.entity();
+    let Some(body) = player.body(host) else {
+        return;
+    };
+    let entity = body.entity();
     let Some(pos) = entity.position(host) else {
         return;
     };
@@ -432,11 +435,13 @@ mod tests {
             host.fake.players.join(101, 1, overworld);
             host.fake.players.join(202, 2, nether);
             let alice = host.player(101).unwrap();
+            let alice_body = alice.body(&host).unwrap();
             let bob = host.player(202).unwrap();
+            let bob_body = bob.body(&host).unwrap();
             host.entity_positions
-                .insert(alice.entity(), [10.5, 64.0, -4.5]);
+                .insert(alice_body.entity(), [10.5, 64.0, -4.5]);
             host.entity_positions
-                .insert(bob.entity(), [10.5, 64.0, -4.5]);
+                .insert(bob_body.entity(), [10.5, 64.0, -4.5]);
 
             manager.radiate_pos(&mut host, overworld, coords, 5.0);
             manager.radiate_pos(&mut host, nether, coords, 25.0);
@@ -496,17 +501,20 @@ mod tests {
             host.fake.players.join(101, 1, overworld);
             host.fake.players.join(202, 2, nether);
             let alice = host.player(101).unwrap();
+            let alice_body = alice.body(&host).unwrap();
             let bob = host.player(202).unwrap();
+            let bob_body = bob.body(&host).unwrap();
             host.entity_positions
-                .insert(alice.entity(), [0.5, 64.0, 0.5]);
-            host.entity_positions.insert(bob.entity(), [0.5, 64.0, 0.5]);
+                .insert(alice_body.entity(), [0.5, 64.0, 0.5]);
+            host.entity_positions
+                .insert(bob_body.entity(), [0.5, 64.0, 0.5]);
 
             let alice_holder = mod_api::Holder::Player(101);
             let bob_holder = mod_api::Holder::Player(202);
 
             // Seed Alice's personal dose and clear initial pending sync.
             assert_eq!(
-                manager.try_set_dose(&mut host, alice.entity(), 2.0),
+                manager.try_set_dose(&mut host, alice_body.entity(), 2.0),
                 Ok(2.0)
             );
             host.holder_attachments
@@ -518,12 +526,14 @@ mod tests {
             #[derive(Debug, PartialEq)]
             struct Abort;
             let aborted = host.transaction(|tx_host, _tx| -> Result<(), Abort> {
-                let decayed = manager.try_decay_dose(tx_host, alice.entity()).unwrap();
+                let decayed = manager
+                    .try_decay_dose(tx_host, alice_body.entity())
+                    .unwrap();
                 assert_eq!(decayed, 2.0 * 0.9995);
                 Err(Abort)
             });
             assert_eq!(aborted, Err(TransactionError::Aborted(Abort)));
-            assert_eq!(manager.try_dose(&host, alice.entity()), Ok(2.0));
+            assert_eq!(manager.try_dose(&host, alice_body.entity()), Ok(2.0));
             assert!(
                 !host.holder_attachments[&alice_holder].has_pending_sync(),
                 "aborted decay leaves no pending sync"
@@ -531,10 +541,13 @@ mod tests {
 
             // A committed transaction persists the exact Java decay product and queues sync.
             let committed = host
-                .transaction(|tx_host, _tx| manager.try_decay_dose(tx_host, alice.entity()))
+                .transaction(|tx_host, _tx| manager.try_decay_dose(tx_host, alice_body.entity()))
                 .expect("dose decay transaction commits");
             assert_eq!(committed, 2.0 * 0.9995);
-            assert_eq!(manager.try_dose(&host, alice.entity()), Ok(2.0 * 0.9995));
+            assert_eq!(
+                manager.try_dose(&host, alice_body.entity()),
+                Ok(2.0 * 0.9995)
+            );
             assert!(
                 host.holder_attachments[&alice_holder].has_pending_sync(),
                 "committed decay queues attachment sync for Alice"
@@ -549,9 +562,9 @@ mod tests {
 
             // B9/#1212: explicit private sync request returns typed refusal.
             assert_eq!(
-                require_private_dose_sync(alice.entity()),
+                require_private_dose_sync(alice_body.entity()),
                 Err(PrivateDoseSyncUnavailable {
-                    entity: alice.entity()
+                    entity: alice_body.entity()
                 })
             );
 
@@ -578,13 +591,16 @@ mod tests {
             // Bob started at BASELINE_RADIATION, added (3600 + BASELINE) / 3600, then decayed * 0.9995.
             let expected_bob =
                 (BASELINE_RADIATION + (3_600.0 + BASELINE_RADIATION) / 3_600.0) * 0.9995;
-            let actual_bob = manager.try_dose(&host, bob.entity()).unwrap();
+            let actual_bob = manager.try_dose(&host, bob_body.entity()).unwrap();
             assert!(
                 (actual_bob - expected_bob).abs() < 1e-12,
                 "nether player dose {actual_bob} != expected {expected_bob}"
             );
             // Alice in Overworld (no source there) was unaffected by Nether's source.
-            assert_eq!(manager.try_dose(&host, alice.entity()), Ok(2.0 * 0.9995));
+            assert_eq!(
+                manager.try_dose(&host, alice_body.entity()),
+                Ok(2.0 * 0.9995)
+            );
         });
     }
 
@@ -604,9 +620,10 @@ mod tests {
             let level = host.fake.level.level();
             host.fake.players.join(42, 1, level);
             let player = host.player(42).unwrap();
+            let player_body = player.body(&host).unwrap();
             host.local_player = Some(player);
             host.entity_positions
-                .insert(player.entity(), [10.0, 70.0, -5.0]);
+                .insert(player_body.entity(), [10.0, 70.0, -5.0]);
             host.sound_scales.insert(SoundSource::Master, 1.0);
             host.sound_scales.insert(SoundSource::Players, 1.0);
             // Seed 4178: Java golden vector from client.rs:223 (draws 2 particles at LOW).

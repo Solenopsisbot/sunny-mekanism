@@ -126,7 +126,7 @@ impl RobitRenderStateModifier {
         let requested = entity
             .and_then(|ent| {
                 let key = (self.state_key)()?;
-                match key.read(host, Holder::Entity(ent.id()), |s| {
+                match key.read(host, Holder::Entity(ent.id().get()), |s| {
                     s.map(|s| s.skin.clone())
                 }) {
                     Ok(skin) => skin,

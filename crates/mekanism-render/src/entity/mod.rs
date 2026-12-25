@@ -323,6 +323,9 @@ mod tests {
             model_parts: Vec<(String, u32)>,
         }
         impl BlockEntityDrawContext for RecordingDraw {
+            fn entity(&mut self, _: &mod_api::GuiEntity) -> Result<(), mod_api::GuiEntityError> {
+                Err(mod_api::GuiEntityError::Unavailable)
+            }
             fn push(&mut self) {}
             fn pop(&mut self) {}
             fn rotate_about(&mut self, axis: [f32; 3], degrees: f32, _: [f32; 3]) {

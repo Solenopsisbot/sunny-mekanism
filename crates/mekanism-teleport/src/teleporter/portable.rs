@@ -113,7 +113,7 @@ pub fn destination(
         let dimension = Identifier::parse(player.level(host)?.dimension().id(host)?)
             .inspect_err(|error| log::error!("reading player dimension: {error:?}"))
             .ok()?;
-        let [x, y, z] = player.entity().block_position(host)?;
+        let [x, y, z] = player.body(host)?.entity().block_position(host)?;
         frequency.closest_for(&dimension, BlockPos::new(x, y, z))
     })??;
     let pos = [coords.pos().x, coords.pos().y, coords.pos().z];
@@ -142,7 +142,11 @@ pub fn teleport(
     let Some(destination) = destination(host, player, identity) else {
         return false;
     };
-    let Some(source_level) = player.level(host) else {
+    let Some(body) = player.body(host) else {
+        return false;
+    };
+    let entity = body.entity();
+    let Some(source_level) = entity.level(host) else {
         return false;
     };
     let Some(source_dimension) = source_level.dimension().id(host).and_then(|id| {
@@ -161,13 +165,13 @@ pub fn teleport(
     let Some(target_level) = target_level else {
         return false;
     };
-    if !same_dimension && player.entity().can_change_level(host, target_level) != Some(true) {
+    if !same_dimension && entity.can_change_level(host, target_level) != Some(true) {
         return false;
     }
-    let Some(origin) = player.entity().position(host) else {
+    let Some(origin) = entity.position(host) else {
         return false;
     };
-    let Some([x, y, z]) = player.entity().block_position(host) else {
+    let Some([x, y, z]) = entity.block_position(host) else {
         return false;
     };
     let frame = destination
@@ -182,9 +186,8 @@ pub fn teleport(
         travel::source_and_target_scales(host, source_level, target_level)
     };
     let cost = if is_playing_mode(host, player) {
-        let Ok(riders) =
-            travel::travel_passengers(host, player.entity(), same_dimension, target_level)
-                .inspect_err(|e| log::error!("reading portable teleporter passengers: {e:?}"))
+        let Ok(riders) = travel::travel_passengers(host, entity, same_dimension, target_level)
+            .inspect_err(|e| log::error!("reading portable teleporter passengers: {e:?}"))
         else {
             return false;
         };
@@ -218,7 +221,7 @@ pub fn teleport(
         let point = event.target;
         let moved = move_entity(
             host,
-            player.entity(),
+            entity,
             target_level,
             same_dimension,
             destination.dimension.to_string().as_str(),
@@ -237,14 +240,7 @@ pub fn teleport(
         menu.close_container(host);
     }
     send_portal_fx(host, source_level, [x, y, z], Direction::Up);
-    play_teleport_sound(
-        host,
-        source_level,
-        player.entity(),
-        origin,
-        point,
-        same_dimension,
-    );
+    play_teleport_sound(host, source_level, entity, origin, point, same_dimension);
     true
 }
 

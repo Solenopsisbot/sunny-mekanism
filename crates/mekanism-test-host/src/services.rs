@@ -56,6 +56,11 @@ impl Profiles for TestHost {
         ProfileResolution::Done(self.profiles.iter().find(|p| p.uuid == uuid).cloned())
     }
 }
+impl EntitiesBackend for TestHost {
+    fn player_body(&self, player: PlayerRef) -> Option<PlayerBodyRef> {
+        player.body(&self.fake)
+    }
+}
 impl PlayersHost for TestHost {
     fn player(&self, uuid: u128) -> Option<PlayerRef> {
         self.fake.player(uuid)
@@ -188,14 +193,7 @@ impl EntityIdentityBackend for TestHost {
         if self.sim.discarded.contains(&entity) {
             return None;
         }
-        entity.level(&self.fake).or_else(|| {
-            self.fake
-                .players
-                .server_players()
-                .into_iter()
-                .find(|p| p.entity() == entity)
-                .and_then(|p| p.level(&self.fake))
-        })
+        entity.level(&self.fake)
     }
 
     fn entity_owner(&self, entity: EntityRef) -> Option<EntityRef> {
@@ -244,7 +242,7 @@ impl LevelEntitiesBackend for TestHost {
                     && !self.discarded_entities.contains(*entity)
                     && self.entity_level(**entity) == Some(level)
             })
-            .map(|entity| (entity.id(), *entity))
+            .map(|entity| (entity.id().get(), *entity))
             .collect();
         entities.sort_unstable_by_key(|(id, _)| *id);
         for (_, entity) in entities {
@@ -351,7 +349,11 @@ impl EntityLifetimeBackend for TestHost {
             .players
             .server_players()
             .into_iter()
-            .any(|player| player.entity() == entity);
+            .any(|player| {
+                player
+                    .body(self)
+                    .is_some_and(|body| body.entity() == entity)
+            });
         Some(
             is_player
                 || self.entity_positions.contains_key(&entity)
@@ -549,7 +551,7 @@ impl EntityStanceBackend for TestHost {
             .players
             .server_players()
             .into_iter()
-            .find(|p| p.entity() == entity)
+            .find(|p| p.body(self).is_some_and(|body| body.entity() == entity))
             .and_then(|p| self.player_game_modes.get(&p).copied())
             .is_some_and(|mode| mode == GameMode::Spectator);
         Some(spectator)
@@ -1162,6 +1164,7 @@ impl ItemsBackendMut for TestHost {
         slot: usize,
         resource: &ItemResource,
         amount: u32,
+        hopper_ticked: Option<i64>,
         tx: &TransactionContext,
     ) -> Result<Option<ItemStack>, StackWriteError> {
         <FakeHost as ItemsBackendMut>::container_insert(
@@ -1170,6 +1173,7 @@ impl ItemsBackendMut for TestHost {
             slot,
             resource,
             amount,
+            hopper_ticked,
             tx,
         )
     }
@@ -1187,6 +1191,7 @@ impl ItemsBackendMut for TestHost {
         at: BlockSide,
         resource: &ItemResource,
         amount: u64,
+        hopper_ticked: Option<i64>,
         tx: &TransactionContext,
     ) -> u64 {
         <FakeHost as ItemsBackendMut>::container_insert_kind(
@@ -1194,6 +1199,7 @@ impl ItemsBackendMut for TestHost {
             at,
             resource,
             amount,
+            hopper_ticked,
             tx,
         )
     }
@@ -2105,7 +2111,11 @@ impl LivingHost for TestHost {
             .players
             .server_players()
             .into_iter()
-            .any(|player| player.entity() == entity);
+            .any(|player| {
+                player
+                    .body(self)
+                    .is_some_and(|body| body.entity() == entity)
+            });
         (is_player
             || self.living_can_use_portal.contains_key(&entity)
             || self.sim.living_entities.contains(&entity)
@@ -2148,15 +2158,16 @@ impl LivingBackend for TestHost {
     ) -> Option<()> {
         if let Some(stack) = self
             .living_equipment
-            .get(&(living.entity().id(), slot as usize))
+            .get(&(living.entity().id().get(), slot as usize))
         {
             read(ItemStackView::from_stack(stack));
             return Some(());
         }
         let player = self.living_player(living).or_else(|| {
-            self.client_local_player
-                .or(self.local_player)
-                .filter(|p| p.entity() == living.entity())
+            self.client_local_player.or(self.local_player).filter(|p| {
+                p.body(self)
+                    .is_some_and(|body| body.entity() == living.entity())
+            })
         })?;
         let online = self.fake.players.get(player.uuid())?;
         let key = match slot {
@@ -2230,7 +2241,7 @@ impl LivingBackend for TestHost {
             .players
             .server_players()
             .into_iter()
-            .find(|p| p.entity() == target)
+            .find(|p| p.body(self).is_some_and(|body| body.entity() == target))
     }
     fn living_alive(&self, living: LivingRef) -> Option<bool> {
         self.entity_is_alive(living.entity())

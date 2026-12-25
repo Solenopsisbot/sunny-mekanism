@@ -135,7 +135,10 @@ where
         if level.dimension_id() != range.dimension.as_str() {
             continue;
         }
-        let Some(pos) = player.entity().position(host) else {
+        let Some(pos) = player
+            .body(host)
+            .and_then(|body| body.entity().position(host))
+        else {
             continue;
         };
         if in_network_range(

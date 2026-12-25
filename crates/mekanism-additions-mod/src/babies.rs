@@ -1107,7 +1107,7 @@ mod tests {
                 let id = baby.id();
                 mod_api::dispatch_living_experience_drop(
                     &mut host,
-                    entities[&baby].id(),
+                    entities[&baby].id().get(),
                     &id,
                     Some(1),
                     original,
@@ -1258,7 +1258,7 @@ mod tests {
             let mut cancel_conversion = false;
             mod_api::dispatch_living_conversion_pre(
                 &mut host,
-                skeleton_entity.id(),
+                skeleton_entity.id().get(),
                 "mekanismadditions:baby_skeleton",
                 "minecraft:stray",
                 &mut cancel_conversion,
@@ -1524,6 +1524,9 @@ mod tests {
             }
         }
         impl mod_api::UnspawnedMobWrite for FakeUnspawned {
+            fn set_invulnerable(&mut self, _: bool) -> Result<(), UnspawnedMobError> {
+                Err(UnspawnedMobError::Unsupported)
+            }
             fn set_equipment(
                 &mut self,
                 _: EquipmentSlot,

@@ -199,6 +199,9 @@ mod tests {
     }
 
     impl BlockEntityDrawContext for BeDrawRecorder {
+        fn entity(&mut self, _: &mod_api::GuiEntity) -> Result<(), mod_api::GuiEntityError> {
+            Err(mod_api::GuiEntityError::Unavailable)
+        }
         fn push(&mut self) {}
         fn pop(&mut self) {}
         fn translate(&mut self, _delta: [f32; 3]) {}

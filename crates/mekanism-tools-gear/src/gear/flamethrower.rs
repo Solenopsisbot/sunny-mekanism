@@ -454,10 +454,14 @@ impl ItemPart for FlamethrowerPart {
                     hand: event.hand,
                 };
                 if Flamethrower::has_fuel_in_place(host, &place, event.stack) {
-                    if let Some(living) = host.living(player.entity()) {
-                        // Start-use bool reports whether the entity began using the item.
-                        let _ = living.start_using_item(host, event.hand);
-                    }
+                    let Some(living) = player
+                        .body(host)
+                        .and_then(|body| host.living(body.entity()))
+                    else {
+                        return Some(InteractionResult::Pass);
+                    };
+                    // Start-use bool reports whether the entity began using the item.
+                    let _ = living.start_using_item(host, event.hand);
                     Some(InteractionResult::Consume)
                 } else {
                     Some(InteractionResult::Pass)
@@ -488,12 +492,16 @@ impl ItemPart for FlamethrowerPart {
                     hand: event.hand,
                 };
                 if Flamethrower::has_fuel_in_place(host, &place, event.stack) {
+                    let Some(living) = player
+                        .body(host)
+                        .and_then(|body| host.living(body.entity()))
+                    else {
+                        return Some(InteractionResult::Pass);
+                    };
                     // Stat bool reports whether the player's counter could be updated.
                     let _ = player.award_stat(host, StatType::Used, FLAMETHROWER_ID, 1);
-                    if let Some(living) = host.living(player.entity()) {
-                        // Start-use bool reports whether the entity began using the item.
-                        let _ = living.start_using_item(host, event.hand);
-                    }
+                    // Start-use bool reports whether the entity began using the item.
+                    let _ = living.start_using_item(host, event.hand);
                     Some(InteractionResult::Success)
                 } else {
                     Some(InteractionResult::Pass)

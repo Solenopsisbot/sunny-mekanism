@@ -38,7 +38,7 @@ pub fn player_hand_access(host: &dyn Host, player: PlayerRef, hand: Hand) -> Opt
 /// Creates a strict [`ItemPlace`] for an entity's equipment slot (`ItemAccessUtils.forEntitySlot`).
 pub fn for_entity_slot(entity: EntityRef, slot: EquipmentSlot) -> ItemPlace {
     ItemPlace::Strict(Box::new(ItemPlace::Equipment {
-        entity: entity.id(),
+        entity: entity.id().get(),
         slot,
     }))
 }

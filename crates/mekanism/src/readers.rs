@@ -520,7 +520,7 @@ impl ItemPart for DictionaryPart {
                 let player = host.player(event.player)?;
                 let level = player.level(host)?;
                 let has_tile = host.block_entity(level, event.pos).is_some();
-                let sneaking = player.entity().is_shift_key_down(host)?;
+                let sneaking = player.body(host)?.entity().is_shift_key_down(host)?;
                 if has_tile || !sneaking {
                     Some(InteractionResult::Success)
                 } else {
@@ -531,7 +531,7 @@ impl ItemPart for DictionaryPart {
                 let player = host.player(event.player)?;
                 let level = player.level(host)?;
                 let tile = host.block_entity(level, event.pos);
-                let sneaking = player.entity().is_shift_key_down(host)?;
+                let sneaking = player.body(host)?.entity().is_shift_key_down(host)?;
                 if tile.is_none() && sneaking {
                     return Some(InteractionResult::Pass);
                 }
@@ -597,7 +597,7 @@ impl ItemPart for DictionaryPart {
         match side {
             HostSide::Client(host) => {
                 let player = host.player(event.player)?;
-                let sneaking = player.entity().is_shift_key_down(host)?;
+                let sneaking = player.body(host)?.entity().is_shift_key_down(host)?;
                 if sneaking {
                     Some(InteractionResult::SuccessServer)
                 } else {
@@ -610,13 +610,14 @@ impl ItemPart for DictionaryPart {
                 if clicked_hand(host, player, event.hand, event.stack).is_none() {
                     return Some(InteractionResult::Fail);
                 }
-                let sneaking = player.entity().is_shift_key_down(host)?;
+                let entity = player.body(host)?.entity();
+                let sneaking = entity.is_shift_key_down(host)?;
                 if sneaking {
                     return Some(open_dictionary(host, player, event.hand, event.stack));
                 }
 
-                let reach = block_interaction_reach(host, player);
-                let Some(hit) = player.entity().pick(host, reach, true) else {
+                let reach = block_interaction_reach(host, entity);
+                let Some(hit) = entity.pick(host, reach, true) else {
                     return Some(InteractionResult::Pass);
                 };
                 if hit.miss {
@@ -656,7 +657,7 @@ impl ItemPart for DictionaryPart {
             HostSide::Client(host) => (&**host, host.local_player()?),
             HostSide::Server(host) => (&**host, host.players().acting_player()?),
         };
-        if player.entity().is_shift_key_down(reader)? {
+        if player.body(reader)?.entity().is_shift_key_down(reader)? {
             return Some(InteractionResult::Pass);
         }
         let HostSide::Server(host) = side else {
@@ -702,7 +703,7 @@ impl ItemPart for SeismicReaderMenuPart {
             return Some(InteractionResult::Fail);
         }
         let level = player.level(host)?;
-        let pos = player.entity().block_position(host)?;
+        let pos = player.body(host)?.entity().block_position(host)?;
         if !is_chunk_vibrated(level, pos) {
             tell(
                 host,
@@ -851,9 +852,9 @@ fn open_seismic_reader(
     }
 }
 
-fn block_interaction_reach(host: &dyn ServerHost, player: PlayerRef) -> f64 {
+fn block_interaction_reach(host: &dyn ServerHost, entity: mod_api::EntityRef) -> f64 {
     match host
-        .living(player.entity())
+        .living(entity)
         .and_then(|living| living.attribute_value(host, "minecraft:block_interaction_range"))
     {
         Some(value) if value.is_finite() && value >= 0.0 => value,
@@ -1123,7 +1124,8 @@ mod tests {
                 ItemStack::of(host.fake.item_key(&id(SEISMIC_READER_ITEM_ID)).unwrap());
             put_player_hand(&mut host, 11, Hand::Main, dict_stack.clone());
             put_player_hand(&mut host, 11, Hand::Off, seismic_stack.clone());
-            host.sneaking.insert(player.entity(), true);
+            host.sneaking
+                .insert(player.body(&host).unwrap().entity(), true);
 
             // Sneak-use Dictionary in Main hand opens `mekanism:dictionary`.
             let mut result = None;
@@ -1265,10 +1267,12 @@ mod tests {
             let player = host.fake.player(22).unwrap();
             let dict_stack = ItemStack::of(host.fake.item_key(&id(DICTIONARY_ITEM_ID)).unwrap());
             put_player_hand(&mut host, 22, Hand::Off, dict_stack.clone());
-            host.sneaking.insert(player.entity(), false);
+            host.sneaking
+                .insert(player.body(&host).unwrap().entity(), false);
             host.entity_positions
-                .insert(player.entity(), [0.5, 64.0, 0.5]);
-            host.living_can_use_portal.insert(player.entity(), true);
+                .insert(player.body(&host).unwrap().entity(), [0.5, 64.0, 0.5]);
+            host.living_can_use_portal
+                .insert(player.body(&host).unwrap().entity(), true);
 
             // Waterlogged block + BE at [1, 64, 1].
             let chamber_state = block_state_of("mekanism:enrichment_chamber");
@@ -1323,7 +1327,8 @@ mod tests {
             // 2. Sneaking on a plain block without a tile passes (`ItemDictionary.java:48`).
             let dirt_state = block_state_of("minecraft:dirt");
             host.block_states_at.insert((level, [2, 64, 1]), dirt_state);
-            host.sneaking.insert(player.entity(), true);
+            host.sneaking
+                .insert(player.body(&host).unwrap().entity(), true);
             let mut sneak_plain = None;
             mod_api::dispatch_use_on(
                 HostSide::Server(&mut host),
@@ -1342,7 +1347,8 @@ mod tests {
             assert!(!host.chat_messages.contains_key(&player));
 
             // 3. Untagged block when registry IS available sends `DICTIONARY_NO_KEY`.
-            host.sneaking.insert(player.entity(), false);
+            host.sneaking
+                .insert(player.body(&host).unwrap().entity(), false);
             let mut untagged = None;
             mod_api::dispatch_use_on(
                 HostSide::Server(&mut host),
@@ -1368,7 +1374,7 @@ mod tests {
             host.fluid_states_at
                 .insert((level, [4, 64, 1]), water_state);
             host.entity_picks.insert(
-                player.entity(),
+                player.body(&host).unwrap().entity(),
                 ClipHit {
                     miss: false,
                     block: [4, 64, 1],
@@ -1669,7 +1675,7 @@ mod tests {
                 ItemStack::of(host.fake.item_key(&id(SEISMIC_READER_ITEM_ID)).unwrap());
             put_player_hand(&mut host, 33, Hand::Main, seismic_stack.clone());
             host.entity_positions
-                .insert(player.entity(), [16.5, 4.0, 32.5]);
+                .insert(player.body(&host).unwrap().entity(), [16.5, 4.0, 32.5]);
 
             // Populate real level column at x=16, z=32 from y=0..=4:
             // y=0: stone, y=1: dirt, y=2: cave_air (-> air), y=3: water (fluid), y=4: waterlogged iron_ore

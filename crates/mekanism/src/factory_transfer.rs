@@ -60,9 +60,11 @@ fn drop_experience(
     }
 }
 
-/// The position an experience drop lands at: the player's (`player.position()`), or `fallback`.
-fn player_position(host: &dyn Host, player: PlayerRef) -> [f64; 3] {
-    player.entity().position(host).unwrap_or([0.0; 3])
+/// Resolve the recipient before draining the factory's pending awards.
+fn recipient(host: &dyn Host, uuid: u128) -> Option<(PlayerRef, [f64; 3])> {
+    let player = host.player(uuid)?;
+    let pos = player.body(host)?.entity().position(host)?;
+    Some((player, pos))
 }
 
 /// Pays one award (`awardUsedRecipesAndPopExperience`): the recipes go to the player's book
@@ -71,10 +73,10 @@ fn pay(
     host: &mut dyn ServerHost,
     level: LevelRef,
     player: PlayerRef,
+    at: [f64; 3],
     award: &FactoryAward,
     factory: &Factory,
 ) {
-    let at = player_position(host, player);
     let recipes: Vec<&str> = award.recipes.iter().map(String::as_str).collect();
     player.award_recipes(host, &recipes);
     for AwardedRecipe { id, count } in &award.experience {
@@ -90,7 +92,7 @@ pub(crate) fn menu_opened(
     pos: Option<[i32; 3]>,
     player: u128,
 ) {
-    let Some(player) = host.player(player) else {
+    let Some((player, at)) = recipient(host, player) else {
         return;
     };
     let Some(level) = host.level(dimension) else {
@@ -110,7 +112,7 @@ pub(crate) fn menu_opened(
         return;
     };
     let award = factory.pop_experience_on_open();
-    pay(host, level, player, &award, factory);
+    pay(host, level, player, at, &award, factory);
 }
 
 /// The factory at `pos` is being removed (`preRemoveSideEffects`): with the containment upgrade
@@ -165,6 +167,9 @@ pub(crate) fn slot_taken(event: &mut MenuSlotTakeEvent<'_>) {
     let Some(machine) = crate::content::machine_of(host, entity) else {
         return;
     };
+    let Some(taker) = recipient(host, player) else {
+        return;
+    };
     let awards = {
         let mut machine = crate::content::lock_machine(&machine);
         let Some(factory) = machine.factory() else {
@@ -180,10 +185,14 @@ pub(crate) fn slot_taken(event: &mut MenuSlotTakeEvent<'_>) {
         return;
     };
     for (taken_by, award) in awards {
-        let Some(player) = host.player(taken_by) else {
+        let (player, at) = if taken_by == player {
+            taker
+        } else if let Some(other) = recipient(host, taken_by) {
+            other
+        } else {
             continue;
         };
-        pay(host, level, player, &award, factory);
+        pay(host, level, player, at, &award, factory);
     }
 }
 
@@ -251,6 +260,13 @@ mod tests {
     use mekanism_menus::recipes_used::AwardedRecipe;
     use mod_api::HostTransaction;
     use mod_api::testing::FakeHost;
+
+    #[test]
+    fn a_bodyless_player_has_no_experience_drop_position() {
+        let mut host = FakeHost::new();
+        host.join(7, 0);
+        assert!(super::recipient(&host, 7).is_none());
+    }
 
     /// `count` of the item `id`, resolved on `host`, the host the test runs on.
     fn item(host: &mut FakeHost, id: &str, count: u32) -> mod_api::ItemStack {

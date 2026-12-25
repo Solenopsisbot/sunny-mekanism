@@ -258,6 +258,9 @@ impl PlaceRobit {
         player: PlayerRef,
         event: &UseOnEvent<'_>,
     ) -> InteractionResult {
+        let Some(body) = player.body(host) else {
+            return InteractionResult::Fail;
+        };
         let pos = event.pos;
         let place = mod_api::ItemPlace::PlayerHand {
             player: player.uuid(),
@@ -291,7 +294,8 @@ impl PlaceRobit {
             return InteractionResult::Fail;
         };
         let result = host.transaction(|host, tx| {
-            if player.level(host) != Some(level)
+            if player.body(host) != Some(body)
+                || player.level(host) != Some(level)
                 || !self.inactive_pad(host, level, pos)
                 || place.resource(host).as_ref() != Some(&resource)
             {
@@ -343,7 +347,7 @@ impl PlaceRobit {
             "minecraft:entity_place",
             pos.map(|v| f64::from(v) + 0.5),
             GameEventContext {
-                source_entity: Some(player.entity()),
+                source_entity: Some(body.entity()),
                 affected_state: None,
             },
         );
@@ -464,7 +468,7 @@ fn open_tab(
     let mut request = mod_api::ModMenuOpen::new(key, title.translate());
     request.replace = replace;
     request.extra = mekanism_menus::container_type::ContainerTarget::Entity {
-        id: entity.id() as i32,
+        id: entity.wire_id(),
     }
     .to_bytes();
     request.data = match tab {
@@ -874,6 +878,9 @@ pub(crate) fn pop_experience_for_player(
     player: PlayerRef,
     state: &RobitStateHandle,
 ) -> Result<(), String> {
+    let body = player
+        .body(host)
+        .ok_or("Robit experience recipient has no body")?;
     let awarded = state
         .take_awarded_recipes(host)
         .map_err(|err| format!("reading Robit used recipes: {err:?}"))?;
@@ -884,7 +891,7 @@ pub(crate) fn pop_experience_for_player(
     if player.award_recipes(host, &recipes).is_none() {
         log::debug!("mekanism: Robit recipe award skipped for unavailable player");
     }
-    let at = player
+    let at = body
         .entity()
         .position(host)
         .or_else(|| state.entity().position(host))
@@ -1362,7 +1369,8 @@ pub(crate) fn interact(
         HostSide::Client(host) => (&**host, host.local_player()?),
         HostSide::Server(host) => (&**host, host.players().acting_player()?),
     };
-    let shift = player.entity().is_shift_key_down(reader)?;
+    let body = player.body(reader)?;
+    let shift = body.entity().is_shift_key_down(reader)?;
     let configurator = event
         .stack
         .and_then(|s| s.item().id(reader))
@@ -1386,7 +1394,7 @@ pub(crate) fn interact(
                 "minecraft:entity_interact",
                 pos,
                 GameEventContext {
-                    source_entity: Some(player.entity()),
+                    source_entity: Some(body.entity()),
                     affected_state: None,
                 },
             );
@@ -1564,10 +1572,10 @@ mod tests {
         let owner = host.player(1).expect("owner player");
         host.entity_positions.insert(robit, [1.5, 64.0625, 2.5]);
         host.entity_positions
-            .insert(owner.entity(), [2.5, 64.0, 2.5]);
+            .insert(owner.body(&host).unwrap().entity(), [2.5, 64.0, 2.5]);
         let intruder = host.player(2).expect("second player");
         host.entity_positions
-            .insert(intruder.entity(), [2.5, 64.0, 3.5]);
+            .insert(intruder.body(&host).unwrap().entity(), [2.5, 64.0, 3.5]);
         let state = state_of(robit).expect("registered robit state");
         state
             .edit(&mut host, |s| {
@@ -1845,12 +1853,13 @@ mod tests {
             let intruder = host.player(2).unwrap();
             let configurator = item_of(&host, "mekanism:configurator", 1);
             host.fake.players.acting = Some(2);
-            host.sneaking.insert(intruder.entity(), true);
+            host.sneaking
+                .insert(intruder.body(&host).unwrap().entity(), true);
             let mut result = None;
             mod_api::dispatch_entity_interact(
                 HostSide::Server(&mut host),
                 Hand::Main,
-                robit.id() as i32,
+                robit.wire_id(),
                 ROBIT_ENTITY_ID,
                 Some(&configurator),
                 &mut result,
@@ -1863,12 +1872,13 @@ mod tests {
 
             // Owner shift+configurator click succeeds and drops the carried cargo & state.
             host.fake.players.acting = Some(1);
-            host.sneaking.insert(owner.entity(), true);
+            host.sneaking
+                .insert(owner.body(&host).unwrap().entity(), true);
             let mut owner_result = None;
             mod_api::dispatch_entity_interact(
                 HostSide::Server(&mut host),
                 Hand::Main,
-                robit.id() as i32,
+                robit.wire_id(),
                 ROBIT_ENTITY_ID,
                 Some(&configurator),
                 &mut owner_result,
@@ -1972,7 +1982,8 @@ mod tests {
             );
 
             let modifier = RobitRenderStateModifier::new(state_key);
-            let before = modifier.extract(&host, Some(robit), robit.id(), 0, [1.5, 64.0, 2.5]);
+            let before =
+                modifier.extract(&host, Some(robit), robit.id().get(), 0, [1.5, 64.0, 2.5]);
             assert_eq!(before.skin.as_str(), "mekanism:robit");
             assert_eq!(before.texture.as_str(), "mekanism:robit");
 
@@ -1998,7 +2009,7 @@ mod tests {
                 mekanism_robit::RobitState::from_sync_compound(&synced).skin,
                 pride
             );
-            let after = modifier.extract(&host, Some(robit), robit.id(), 1, [1.5, 64.0, 2.5]);
+            let after = modifier.extract(&host, Some(robit), robit.id().get(), 1, [1.5, 64.0, 2.5]);
             assert_eq!(after.skin, pride);
             assert_eq!(after.texture.as_str(), "mekanism:robit_pride");
         });

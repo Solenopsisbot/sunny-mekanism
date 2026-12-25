@@ -594,7 +594,7 @@ mod tests {
             let bystander = host.player(402).unwrap();
             // Place actor in chunk (12, -5) (blocks x=192..207, z=-80..-65) to isolate from other tests.
             host.entity_positions
-                .insert(actor.entity(), [195.5, 64.0, -75.5]);
+                .insert(actor.body(&host).unwrap().entity(), [195.5, 64.0, -75.5]);
 
             // Unvibrated chunk: sends NO_VIBRATIONS and awards nothing.
             let mut result = None;

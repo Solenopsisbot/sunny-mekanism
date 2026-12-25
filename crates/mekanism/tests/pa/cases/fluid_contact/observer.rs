@@ -19,11 +19,8 @@
 //! how "#7737's witness" is checked — inside the fluid shape one contact, above its surface but
 //! still inside the block cell none.
 //!
-//! The server cannot read the swept cell's fluid state: the view the game passes a contact hook
-//! (`HitLevel`) implements `LevelHost` without `fluid_state`, and the trait's default body panics
-//! (`SERVER_FLUID_STATE_GAP`). This observer therefore reads no form or amount on the server and
-//! writes that gap into the marker instead of claiming a check it cannot make; the predicting
-//! client's view does answer, so its log is complete.
+//! Read form and amount from the swept cell during dispatch, before deferred effects can
+//! change its state. A missing or empty state cannot establish a contact or surface.
 //!
 //! The contact log is written beside the runner's marker so the Python case can inspect the exact
 //! per-tick record after the process exits; the markers are written only once the checks below
@@ -48,21 +45,6 @@ const NEUTRAL: &str = "mekanismgenerators:bioethanol";
 
 /// The three thermal classes, in the order the case places them.
 const FLUIDS: [&str; 3] = [HOT, COLD, NEUTRAL];
-
-/// The engine gap this case is held on: the view the game passes a contact hook on the server
-/// (`HitLevel`) implements `LevelHost` without `fluid_state`
-/// (`crates/sunrise-gameplay-common/src/game/modding/mod_api_host.rs:814`), and the trait's
-/// default body panics (`crates/sunrise-mod-vocab/src/world/types.rs:2096-2098`). A part cannot
-/// read the swept cell's fluid state there — its form (`FluidState.isSource`) or its amount
-/// (`FluidState.getAmount`, which sizes the surface) — inside `fluid_entity_inside` or
-/// `entity_inside`. The client's view (`FrictionView`) answers both.
-const SERVER_FLUID_STATE_GAP: &str = "FAILED: held on a Sunrise gap: the server contact view \
-(HitLevel) implements LevelHost without fluid_state \
-(crates/sunrise-gameplay-common/src/game/modding/mod_api_host.rs:814; the default panics at \
-crates/sunrise-mod-vocab/src/world/types.rs:2096), so a part cannot read the swept cell's fluid \
-state (source or flowing, and the amount the surface is sized from) in fluid_entity_inside or \
-entity_inside: the witness, the six form measurements, the item and the mob forms are \
-unchecked";
 
 /// Which simulation saw a contact: each swept entity runs on the server, and only the locally
 /// controlled player also runs on the predicting client.
@@ -119,7 +101,6 @@ struct Cell {
     /// The swept entity's feet at flush (`InsideEntityView::position`).
     feet: f64,
     /// The fluid state's own amount at the cell: 8 at rest, `8 - level` for a flowing form.
-    /// `None` when the server view cannot answer its fluid state (`SERVER_FLUID_STATE_GAP`).
     amount: Option<u8>,
     entity: u32,
     kind: String,
@@ -191,8 +172,6 @@ fn write_log(side: Side) {
         }
         if side == Side::Server {
             for cell in &recorder.cells {
-                // `-` is the unread amount of `SERVER_FLUID_STATE_GAP`; the case's log rule
-                // refuses a witness built on it rather than reading it as a height.
                 let amount = cell
                     .amount
                     .map_or_else(|| "-".to_owned(), |amount| amount.to_string());
@@ -227,13 +206,6 @@ fn write_marker(suffix: Option<&str>, text: &str) {
     }
 }
 
-/// The fluid's form at `pos`, which distinguishes a source from a flowing state for the same
-/// declared fluid id. The predicting client's view answers `fluid_state`; the server's does not
-/// (`SERVER_FLUID_STATE_GAP`), so only the client branch below reads one.
-fn client_form_at(host: &dyn mod_api::LevelHost, pos: [i32; 3]) -> Option<Form> {
-    host.fluid_state(pos).and_then(Form::of)
-}
-
 /// The fluid-contact probe, attached to each of the three production fluids under its declared id
 /// (`FluidPart` covers the source and the flowing form, `docs/gaps/port-p9.md`).
 struct ContactProbe;
@@ -246,12 +218,11 @@ impl FluidPart for ContactProbe {
         event: &mut FluidEntityInsideEvent<'_>,
     ) {
         let pos = [event.pos.x, event.pos.y, event.pos.z];
-        // The server's view cannot answer `fluid_state` (`SERVER_FLUID_STATE_GAP`), so the form
-        // stays unknown there; the client's view can, and its answer is the prediction's.
-        let (side, form) = match level {
-            LevelRandomSide::Server(_) => (Side::Server, None),
-            LevelRandomSide::Client(host) => (Side::Client, client_form_at(host, pos)),
+        let (side, state) = match level {
+            LevelRandomSide::Server(host) => (Side::Server, host.fluid_state(pos)),
+            LevelRandomSide::Client(host) => (Side::Client, host.fluid_state(pos)),
         };
+        let form = state.and_then(Form::of);
         let index = {
             let mut recorder = recorder();
             let tick = match side {
@@ -287,18 +258,21 @@ impl FluidPart for ContactProbe {
 /// The cell probe, attached to each fluid's liquid block. The player's block sweep visits the
 /// cell whenever its box intersects it, so this pairs with the fluid contact for the same tick
 /// and, with the cell's amount, proves the surface rule: inside the fluid shape one contact,
-/// above it none. The amount is the held read (`SERVER_FLUID_STATE_GAP`); the row keeps the
-/// visit and the feet so the pairing is recorded for when the view answers.
+/// above it none.
 struct CellProbe;
 
 #[mod_api::sunrise_part]
 impl BlockPart for CellProbe {
     fn entity_inside(
         &self,
-        _host: &mut dyn LevelRandomHost,
+        host: &mut dyn LevelRandomHost,
         event: &mut mod_api::EntityInsideEvent<'_>,
     ) {
         let pos = [event.pos.x, event.pos.y, event.pos.z];
+        let amount = host
+            .fluid_state(pos)
+            .filter(|state| !state.is_empty())
+            .map(|state| state.amount);
         let tick = recorder().server_tick;
         let entity = event.entity as u32;
         let kind = event.kind.to_owned();
@@ -307,10 +281,7 @@ impl BlockPart for CellProbe {
                 tick,
                 pos,
                 feet: view.position()[1],
-                // The server view cannot answer the cell's fluid state
-                // (`SERVER_FLUID_STATE_GAP`), and an invented amount would size a surface the
-                // witness compares against. `check_server` names the gap on this `None`.
-                amount: None,
+                amount,
                 entity,
                 kind: kind.clone(),
             });
@@ -383,25 +354,8 @@ fn contacts_in(contacts: &[Contact], cell: &Cell) -> usize {
 
 /// The per-tick witness and the three classes' contacts, then the item and mob expectations.
 fn check_server() {
-    // The server view cannot answer a cell's fluid state (`SERVER_FLUID_STATE_GAP`): the witness
-    // sizes its surface and the classes their forms from that read, so name the gap in the marker
-    // and stop rather than compare a surface the case never learned. Written once.
-    let held = {
-        let recorder = recorder();
-        !recorder.server_marker
-            && recorder
-                .cells
-                .iter()
-                .any(|cell| cell.kind == "minecraft:player" && cell.amount.is_none())
-    };
-    if held {
-        eprintln!("[P25] {SERVER_FLUID_STATE_GAP}");
-        write_marker(None, SERVER_FLUID_STATE_GAP);
-        recorder().server_marker = true;
-        return;
-    }
     let (ready, failed, report) = {
-        let recorder = recorder();
+        let mut recorder = recorder();
         if recorder.server_marker {
             return;
         }
@@ -411,6 +365,19 @@ fn check_server() {
             .iter()
             .filter(|cell| cell.kind == "minecraft:player")
             .collect();
+        if recorder.cells.iter().any(|cell| cell.amount.is_none())
+            || contacts
+                .iter()
+                .any(|contact| contact.side == Side::Server && contact.form.is_none())
+        {
+            recorder.server_marker = true;
+            drop(recorder);
+            write_marker(
+                None,
+                "FAILED: missing or empty server fluid state during contact",
+            );
+            return;
+        }
         if player_cells.is_empty() {
             return;
         }
@@ -424,7 +391,6 @@ fn check_server() {
         let mut below_ticks = 0usize;
         let mut above_ticks = 0usize;
         let mut cells: BTreeMap<[i32; 3], (usize, usize)> = BTreeMap::new();
-        // Every player cell's amount is read: a cell without one returned above as the gap.
         let read: Vec<(&Cell, u8)> = player_cells
             .iter()
             .filter_map(|cell| Some((*cell, cell.amount?)))

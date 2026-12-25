@@ -1424,6 +1424,9 @@ mod tests {
             fn set_no_ai(&mut self, _: bool) -> Result<(), UnspawnedMobError> {
                 Ok(())
             }
+            fn set_invulnerable(&mut self, _: bool) -> Result<(), UnspawnedMobError> {
+                Err(UnspawnedMobError::Unsupported)
+            }
             fn set_silent(&mut self, _: bool) -> Result<(), UnspawnedMobError> {
                 Ok(())
             }

@@ -141,7 +141,15 @@ pub fn dismantle_block(
         Give(mod_api::PlayerDataRefusal),
     }
 
-    let effective_breaker = breaker.or_else(|| player.map(PlayerRef::entity));
+    let effective_breaker = match (breaker, player) {
+        (None, Some(player)) => {
+            let Some(body) = player.body(host) else {
+                return false;
+            };
+            Some(body.entity())
+        }
+        _ => breaker,
+    };
     let result = host.transaction(|host, _tx| -> Result<(), DismantleAbort> {
         let Some(drops) = level
             .drop_resources(host, pos, tool, effective_breaker, true)

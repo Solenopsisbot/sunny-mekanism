@@ -303,6 +303,9 @@ mod tests {
     }
 
     impl BlockEntityDrawContext for BeDrawRecorder {
+        fn entity(&mut self, _: &mod_api::GuiEntity) -> Result<(), mod_api::GuiEntityError> {
+            Err(mod_api::GuiEntityError::Unavailable)
+        }
         fn push(&mut self) {}
         fn pop(&mut self) {}
         fn translate(&mut self, _delta: [f32; 3]) {}
@@ -399,6 +402,12 @@ mod tests {
         let player = fake.player(8301).unwrap();
         let mut host = TestHost::from(fake);
         host.local_player = Some(player);
+        let player_id = player
+            .body(&host)
+            .expect("joined player body")
+            .entity()
+            .id()
+            .get();
         host.player_game_modes.insert(player, GameMode::Survival);
 
         let helmet_key = host
@@ -412,9 +421,9 @@ mod tests {
         let mut chest = ItemStack::of(chest_key);
         chest.set(&ATTACHED_ENERGY, 14_000_000).unwrap();
         host.living_equipment
-            .insert((player.entity().id(), EquipmentSlot::Head as usize), helmet);
+            .insert((player_id, EquipmentSlot::Head as usize), helmet);
         host.living_equipment
-            .insert((player.entity().id(), EquipmentSlot::Chest as usize), chest);
+            .insert((player_id, EquipmentSlot::Chest as usize), chest);
 
         let cfg = MekanismConfig::client();
         let orig_enable = cfg.enable_hud.get();
@@ -456,11 +465,11 @@ mod tests {
 
         // Swap to Scuba Tank (oxygen) -> MekaSuit energy bar clears while oxygen HUD lines appear.
         host.living_equipment
-            .remove(&(player.entity().id(), EquipmentSlot::Head as usize));
+            .remove(&(player_id, EquipmentSlot::Head as usize));
         let mut scuba = chemical_stack(&host, "mekanism:scuba_tank", "mekanism:oxygen", 10_000);
         scuba.set(&SCUBA_TANK_MODE, true).unwrap();
         host.living_equipment
-            .insert((player.entity().id(), EquipmentSlot::Chest as usize), scuba);
+            .insert((player_id, EquipmentSlot::Chest as usize), scuba);
         let scuba_energy = source.energy_bar(&host).expect("removed energy snapshot");
         assert_eq!(scuba_energy.stored, 0);
         assert_eq!(scuba_energy.capacity, 0);
@@ -587,11 +596,12 @@ mod tests {
         let remote = fake.player(8320).unwrap();
         let mut host = TestHost::from(fake);
         host.local_player = Some(local);
+        let local_entity = local.body(&host).expect("local player body").entity();
+        let remote_entity = remote.body(&host).expect("remote player body").entity();
         host.sim.client_playing = true;
+        host.entity_positions.insert(local_entity, [0.0, 64.0, 0.0]);
         host.entity_positions
-            .insert(local.entity(), [0.0, 64.0, 0.0]);
-        host.entity_positions
-            .insert(remote.entity(), [8.0, 64.0, 4.0]);
+            .insert(remote_entity, [8.0, 64.0, 4.0]);
         host.sound_scales.insert(SoundSource::Master, 1.0);
         host.sound_scales.insert(SoundSource::Players, 1.0);
 
@@ -603,7 +613,7 @@ mod tests {
 
         let jetpack = chemical_stack(&host, "mekanism:jetpack", "mekanism:hydrogen", 4_000);
         host.living_equipment.insert(
-            (local.entity().id(), EquipmentSlot::Chest as usize),
+            (local_entity.id().get(), EquipmentSlot::Chest as usize),
             jetpack,
         );
         PlayerState::client().receive(

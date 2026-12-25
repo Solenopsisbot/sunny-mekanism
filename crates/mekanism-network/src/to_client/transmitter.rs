@@ -442,8 +442,8 @@ mod tests {
         let mut host = mekanism_test_host::TestHost::from(fake);
         for (id, (x, z)) in positions.iter().enumerate() {
             let player = host.player(u128::from(id as u32) + 1).expect("a player");
-            host.entity_positions
-                .insert(player.entity(), [*x, 64.0, *z]);
+            let entity = player.body(&host).unwrap().entity();
+            host.entity_positions.insert(entity, [*x, 64.0, *z]);
         }
         host
     }
