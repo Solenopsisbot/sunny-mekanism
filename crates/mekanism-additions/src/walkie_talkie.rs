@@ -109,6 +109,9 @@ impl WalkieData {
     /// Decodes the component's NBT, refusing a channel outside 1 to 9.
     pub fn from_compound(compound: &Compound) -> Option<Self> {
         let channel = match compound.get(&keys::CHANNEL.into()) {
+            // JsonOps narrows the integers in item-model cases to the smallest
+            // exact width. The saved component uses an int for the same channel.
+            Some(Tag::Byte(channel)) => i32::from(*channel),
             Some(Tag::Int(channel)) => *channel,
             _ => return None,
         };
@@ -451,6 +454,10 @@ mod tests {
         let component = WalkieDataComponent;
         assert_eq!(component.id(), "mekanismadditions:walkie_data");
         assert_eq!(component.decode(&component.encode(data)), Some(data));
+
+        let mut model_case = data.to_compound();
+        model_case.insert("channel".into(), Tag::Byte(4));
+        assert_eq!(component.decode(&Tag::Compound(model_case)), Some(data));
 
         let mut bad = Compound::new();
         bad.insert("channel".into(), Tag::Int(10));

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -71,6 +72,20 @@ class PackageSmodTests(unittest.TestCase):
                             for n in names
                         )
                     )
+
+                    if mod_id == "mekanismtools":
+                        # Geometry baking resolves shield materials in the item atlas.
+                        atlas = json.loads(zf.read("assets/minecraft/atlases/items.json"))
+                        for material in ("mekanismtools:entity/shield/bronze",
+                                         "minecraft:entity/shield/creeper"):
+                            namespace, path = material.split(":")
+                            sprites = {
+                                f"{namespace}:{source['prefix']}{path.removeprefix(source['source'] + '/')}"
+                                for source in atlas["sources"]
+                                if source["type"].split(":")[-1] == "directory"
+                                and path.startswith(source["source"] + "/")
+                            }
+                            self.assertIn(material, sprites)
 
                     # Validate sunrise-mod.toml
                     manifest = tomllib.loads(zf.read("sunrise-mod.toml").decode("utf-8"))
