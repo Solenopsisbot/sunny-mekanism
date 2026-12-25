@@ -28,7 +28,7 @@ The repository includes an end-to-end headless Player Acceptance (`PA`) harness 
   - All 120/120 shipped menu screen factories (`104` core + `16` generators)
 - **Verification baseline disclosure**: The 31/31 live headless run executed against Sunrise's `port-integration` commit (`8d3bb1e17ab`) plus an ephemeral in-container 10-line `Holder::Menu` glue patch matching `#7712`/`#7771` (which was not committed to either repository). Once `#7712` and `#7771` merge to Sunrise `main`, the full suite and remaining sibling variants will be re-run against unpatched Sunrise `main`.
 
-The current `fluid_contact` observer checks the server fluid form and amount using #7737. The historical run excluded this case.
+On the `dba4067fc1b` integration, [fluid_contact](../crates/mekanism/tests/pa/cases/fluid_contact/) passed in a fresh headless world and again after reopening it. The observer reads server fluid form and amount through #7737. It measured player contacts with source and flowing deuterium, bioethanol and uranium oxide, checked dropped items and zombies in each source, and verified prediction on the client. The test also read the source blocks back from the 26.3 Anvil save. This case was outside the historical run.
 
 ---
 

@@ -30,10 +30,10 @@ def long_array(name, values):
 
 
 def palette_entry(name, level=None):
-    properties = b""
-    if level is not None:
-        properties = field(10, "Properties", compound(field(8, "level", string(level))))
-    return compound(field(8, "Name", string(name)) + properties)
+    if level is None:
+        return compound(field(8, "", string(name)))
+    properties = field(10, "properties", compound(field(8, "level", string(level))))
+    return compound(field(8, "id", string(name)), properties)
 
 
 def section(y, palette, data=None):
@@ -86,6 +86,10 @@ class SavedBlock(unittest.TestCase):
             case.saved_block(self.region, (0, 64, 0)),
             ("minecraft:stone", {}),
         )
+
+    def test_bare_default_state(self):
+        self.assertEqual(case._state("mekanismgenerators:bioethanol"),
+                         ("mekanismgenerators:bioethanol", {}))
 
     def test_single_value_section_needs_no_data(self):
         write_region(
@@ -193,24 +197,14 @@ class Drive(unittest.TestCase):
         def __init__(self, position=(10.0, 70.0, 10.0)):
             self.position = list(position)
             self.words = []
-            self.given = False
 
         def __call__(self, *words):
             self.assert_words(words)
             self.words.append(words)
             if words[0] == "state":
                 return {"player": {"position": list(self.position)}}
-            if words[0] == "tp":
-                self.position = [float(word) for word in words[1:4]]
-            if words[0] == "give":
-                self.given = True
-            elif words[0] == "inventory":
-                hotbar = [None] * 9
-                if self.given:
-                    hotbar[0] = {"item": "minecraft:stone", "count": 1}
-                return {"hotbar": hotbar}
-            elif words[0] == "drop":
-                self.given = False
+            if words[0] == "command" and words[1].startswith("/tp @s "):
+                self.position = [float(word) for word in words[1].split()[2:]]
             return {}
 
         @staticmethod

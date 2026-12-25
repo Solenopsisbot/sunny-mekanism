@@ -64,14 +64,13 @@ def drive(command, prior_witness, reopen):
 
 
 def _enable_flight(command, origin):
-    """Double-tap jump (`LocalPlayer.aiStep`) and prove the player now hovers."""
-    for _ in range(2):
-        command("key", "space", "down")
-        command("wait", "1")
-        command("key", "space", "up")
-        command("wait", "1")
+    """Enter creative already flying, including after a save with flight enabled."""
     x, y, z = origin
-    command("tp", _s(x + 0.5), _s(y + 3.0), _s(z + 0.5))
+    # A timed jump double-tap can toggle flight off on reopen. Spectator starts
+    # flying and Creative preserves it when the ground is more than a block away.
+    command("command", "/gamemode spectator @s")
+    _position(command, x + 0.5, y + 3.0, z + 0.5)
+    command("command", "/gamemode creative @s")
     command("wait", "6")
     hover = command("state")["player"]["position"]
     if abs(hover[1] - (y + 3.0)) > 0.2:
@@ -130,41 +129,36 @@ def _basin(command, cell, fluid, form):
         command("setblock", _s(x), _s(y), _s(z), fluid + "[level=1]")
 
 
+def _position(command, x, y, z):
+    """Move on the server and let its teleport reach the predicting client.
+
+    The control socket's local tp edits only the client position. Several such
+    edits can be swept together on one server tick, so the last feet position
+    cannot establish which fluid surfaces the player crossed.
+    """
+    command("command", f"/tp @s {x} {y} {z}")
+    command("wait", "6")
+
+
 def _hover(command, cell):
     """Directly above the cell and out of the block's cell, where nothing can move the player."""
     x, y, z = cell
-    command("tp", _s(x + 0.5), _s(y + 3.0), _s(z + 0.5))
-    command("wait", "2")
+    _position(command, x + 0.5, y + 3.0, z + 0.5)
 
 
 def _descend(command, cell, offset):
     x, y, z = cell
-    command("tp", _s(x + 0.5), _s(y + offset), _s(z + 0.5))
-    command("wait", "3")
+    _position(command, x + 0.5, y + offset, z + 0.5)
 
 
 def _leave(command, cell, offset):
     """Exit at the measured height: the surface is crossed only while leaving, never entering."""
     x, y, z = cell
-    command("tp", _s(x + 3.5), _s(y + offset), _s(z + 0.5))
-    command("wait", "2")
+    _position(command, x + 3.5, y + offset, z + 0.5)
 
 
 def _kill(command, kind):
     command("command", f"kill @e[type={kind}]")
-
-
-def _give_stone(command):
-    """Put a stone in the hotbar: `give` runs on the server, so the client sees it a tick later."""
-    command("give", "minecraft:stone", "1")
-    for _ in range(20):
-        hotbar = command("inventory")["hotbar"]
-        for index, stack in enumerate(hotbar):
-            if stack is not None and stack["item"] == "minecraft:stone":
-                command("select", _s(index + 1))
-                return
-        command("wait", "1")
-    raise AssertionError("`give minecraft:stone` never reached the client's hotbar")
 
 
 def _measure(command, origin, cells):
@@ -173,14 +167,16 @@ def _measure(command, origin, cells):
     witness = cells["cold_source"]
     _hover(command, witness)
     _descend(command, witness, 0.25)
+    # The client can advance several frames in a single server tick. A second
+    # round trip holds the stationary player in the cell for a second sweep.
+    command("command", "/time query gametime")
+    command("wait", "6")
     _leave(command, witness, 0.25)
     # Above the same cell: up from the exit point, across at full height, then straight down to
     # the surface's height, so the path never crosses the surface from inside.
     x, y, z = witness
-    command("tp", _s(x + 3.5), _s(y + 3.0), _s(z + 0.5))
-    command("wait", "2")
-    command("tp", _s(x + 0.5), _s(y + 3.0), _s(z + 0.5))
-    command("wait", "2")
+    _position(command, x + 3.5, y + 3.0, z + 0.5)
+    _position(command, x + 0.5, y + 3.0, z + 0.5)
     _descend(command, witness, 0.95)
     _leave(command, witness, 0.95)
 
@@ -191,17 +187,17 @@ def _measure(command, origin, cells):
         _descend(command, cell, 0.25)
         _leave(command, cell, 0.25)
 
-    # An item inside each source cell: dropped at the eye it falls through the surface. The
-    # player stands in the cell, which adds its own contacts but no different expectation.
+    # Release an item over each basin without the random sideways impulse
+    # of a player throw. It must fall through the surface on the server.
     for _, name in FLUIDS:
-        cell = cells[f"{name}_source"]
-        _hover(command, cell)
-        _descend(command, cell, 0.25)
-        _give_stone(command)
-        command("drop")
+        x, y, z = cells[f"{name}_source"]
+        command(
+            "command",
+            f"/summon minecraft:item {x + 0.5} {y + 1.25} {z + 0.5} "
+            '{Item:{id:"minecraft:stone",count:1},Motion:[0d,0d,0d],PickupDelay:32767s}',
+        )
         command("wait", "20")
-        _kill(command, "minecraft:item")
-        _leave(command, cell, 0.25)
+    _kill(command, "minecraft:item")
 
     # A mob standing in each source cell.
     for _, name in FLUIDS:
@@ -224,8 +220,7 @@ def _measure(command, origin, cells):
     _layout(command, cells)
     _hover(command, cells["neutral_source"])
     x, y, z = origin
-    command("tp", _s(x + 0.5), _s(y + 0.5), _s(z + 0.5))
-    command("wait", "5")
+    _position(command, x + 0.5, y + 0.5, z + 0.5)
     command("release")
 
 
@@ -271,6 +266,16 @@ def chunk_root(region, cx, cz):
     return chunk
 
 
+def _state(entry):
+    """26.3 uses bare IDs for default states and compounds for explicit properties."""
+    if isinstance(entry, str):
+        return entry, {}
+    # In a mixed NBT list, the primitive entries are wrapped under an empty key.
+    if entry.keys() == {""}:
+        return entry[""], {}
+    return entry["id"], entry.get("properties", {})
+
+
 def saved_block(region, pos):
     """The saved block state's name and properties at pos, from the section's palette."""
     x, y, z = pos
@@ -281,15 +286,9 @@ def saved_block(region, pos):
         states = section.get("block_states")
         if states is None:
             return None
-        palette = [
-            (
-                entry["Name"],
-                {key: value for key, value in entry.get("Properties", {}).items()},
-            )
-            for entry in states["palette"]
-        ]
+        palette = states["palette"]
         if len(palette) == 1:
-            return palette[0]
+            return _state(palette[0])
         bits = max(4, (len(palette) - 1).bit_length())
         raw = states["data"][1]
         longs = struct.unpack(">" + "q" * (len(raw) // 8), raw)
@@ -297,7 +296,7 @@ def saved_block(region, pos):
         per_long = 64 // bits
         word = longs[index // per_long] & ((1 << 64) - 1)
         value = (word >> ((index % per_long) * bits)) & ((1 << bits) - 1)
-        return palette[value]
+        return _state(palette[value])
     return None
 
 
@@ -326,8 +325,7 @@ def parse_log(text):
                     "tick": int(parts[1]),
                     "pos": (int(parts[2]), int(parts[3]), int(parts[4])),
                     "feet": float(parts[5]),
-                    # `-` is an amount the server view could not answer: the held
-                    # `LevelHost::fluid_state` read (see `check_server_log`).
+                    # A missing server fluid state cannot establish the surface.
                     "amount": None if parts[6] == "-" else int(parts[6]),
                     "entity": int(parts[7]),
                     "kind": parts[8],
@@ -350,11 +348,7 @@ def check_server_log(contacts, cells):
     """The witness rule and every entity kind's expectation, on the server's log."""
     player_cells = [cell for cell in cells if cell["kind"] == "minecraft:player"]
     assert player_cells, "the player never touched a liquid block"
-    # `MekanismFluid.java:21` hands `entityInside` the cell's fluid state, and the witness needs
-    # its amount (`FluidState.getAmount`, the surface's size). Sunrise's server contact view
-    # implements `LevelHost` without `fluid_state` (the default panics at
-    # `crates/sunrise-mod-vocab/src/world/types.rs:2096`), so the observer could not read it: the
-    # case is held until that view answers, and it must never pass on an assumed surface.
+    # Measure the surface from each real server state, including flowing levels.
     unknown = [cell for cell in player_cells if cell["amount"] is None]
     assert not unknown, (
         f"the server view cannot answer LevelHost::fluid_state: {len(unknown)} cell(s) have no "
