@@ -1375,7 +1375,8 @@ fn the_container_sync_moves_a_drive_in_and_out_again() {
         vec![(0, Some(second.as_stack().clone()))],
         "the pair the tick flushes"
     );
-    // The tile's copy is unchanged by building the pairs, so the next tick sees no write.
+    // The engine still has the previous stack if the network committed between ticks.
+    assert!(!tile.absorb_container(&container).unwrap());
     assert_eq!(
         tile.container_writes(),
         vec![(0, Some(second.as_stack().clone()))]
@@ -1576,4 +1577,32 @@ fn a_viewer_closes_on_the_network_it_opened_even_after_the_dashboard_switches() 
         second.viewers().is_empty(),
         "the network the dashboard moved to never had it"
     );
+}
+
+#[test]
+fn portable_grid_round_trips_before_the_first_tick_and_after_an_edit() {
+    use crate::item::PortableDashboard;
+    use mekanism_components::qio::PortableDashboardContents;
+
+    let mut world = World::new();
+    let stone = LargeResourceStack::of(world.stone().clone(), 3).unwrap();
+    let saved = PortableDashboardContents::empty()
+        .with_slot(2, 8, stone.clone())
+        .unwrap();
+    let mut dashboard = PortableDashboard::new(saved.clone(), true, |index| {
+        QioCraftingWindow::new(
+            index as u8,
+            crate::crafting::StoreHandle::empty(),
+            Arc::new(TestRecipes),
+            [[0, 0]; SLOTS_PER_WINDOW],
+            [0, 0],
+        )
+    });
+    assert_eq!(dashboard.contents(), &saved);
+    let last = dashboard.window(2).unwrap().input_slot(8);
+    assert_eq!(last.as_stack(), stone);
+    last.set_contents(LargeResourceStack::empty(), None)
+        .unwrap();
+    dashboard.tick_server(&mut world.host, 1, None, false);
+    assert_eq!(dashboard.contents(), &PortableDashboardContents::empty());
 }

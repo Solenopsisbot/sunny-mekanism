@@ -15,7 +15,7 @@
 
 use crate::crafting::{MAX_CRAFTING_WINDOWS, QioCraftingWindow, SLOTS_PER_WINDOW};
 use crate::frequency::QioStore;
-use mekanism_api::resource::LargeResourceStack;
+use mekanism_api::resource::ResourceContainer;
 use mekanism_api::text::EnumColor;
 use mekanism_components::qio::{PORTABLE_DASHBOARD_TOTAL_SLOTS, PortableDashboardContents};
 use mod_api::ServerHost;
@@ -47,7 +47,7 @@ impl PortableDashboard {
         build_window: impl Fn(usize) -> Arc<QioCraftingWindow>,
     ) -> Self {
         let windows = (0..MAX_CRAFTING_WINDOWS).map(build_window).collect();
-        let dashboard = Self {
+        let mut dashboard = Self {
             windows,
             contents: PortableDashboardContents::empty(),
             insert_into_frequency,
@@ -95,26 +95,18 @@ impl PortableDashboard {
     /// Java writes the slot that changed; the port writes the whole grid, which is the same value
     /// with fewer item accesses. Output slots are not stored: a craft takes them at once.
     pub fn sync_contents(&mut self) {
-        let mut contents = PortableDashboardContents::empty();
-        for (window_index, window) in self.windows.iter().enumerate() {
-            for slot_index in 0..SLOTS_PER_WINDOW {
-                let slot = window.input_slot(slot_index);
-                let Some(resource) = slot.resource() else {
-                    continue;
-                };
-                let amount = slot.amount_as_long();
-                if let Ok(stack) = LargeResourceStack::of(resource, amount)
-                    && let Some(updated) = contents.with_slot(window_index, slot_index, stack)
-                {
-                    contents = updated;
-                }
-            }
-        }
-        self.contents = contents;
+        let inputs = self
+            .windows
+            .iter()
+            .flat_map(|window| window.input_slots())
+            .map(|slot| slot.as_stack())
+            .collect();
+        self.contents = PortableDashboardContents::new(inputs)
+            .expect("each dashboard window contributes exactly nine inputs");
     }
 
     /// Fills the grids from the item's component (`PortableDashboardInventory`'s constructor).
-    pub fn apply_contents(&self, contents: PortableDashboardContents) {
+    pub fn apply_contents(&mut self, contents: PortableDashboardContents) {
         for (window_index, window) in self.windows.iter().enumerate() {
             for slot_index in 0..SLOTS_PER_WINDOW {
                 let Some(stored) = contents.slot_contents(window_index, slot_index).cloned() else {
@@ -124,10 +116,12 @@ impl PortableDashboard {
                     log::error!(
                         "restore portable QIO window {window_index} slot {slot_index}: {error:?}"
                     );
+                    self.sync_contents();
                     return;
                 }
             }
         }
+        self.contents = contents;
     }
 
     /// One server tick of the item (`inventoryTick`): every five seconds, the colour follows the

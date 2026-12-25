@@ -952,7 +952,7 @@ impl QioTile {
 
     /// Calls `freq.saveAll()` and flushes any updated drive stacks into the block entity's
     /// container (`TileEntityQIODriveArray.java:124-131`), for server callers with `&mut dyn ServerHost`.
-    pub fn flush_drive_array(&self, host: &mut dyn ServerHost) {
+    pub fn flush_drive_array(&mut self, host: &mut dyn ServerHost) {
         if let QioVariant::DriveArray(_) = &self.variant
             && let Some(store) = self.store()
         {
@@ -1190,6 +1190,11 @@ impl QioTile {
             let Some(slot) = self.variant.container_slot(index) else {
                 break;
             };
+            // A network commit can update the drive after this array's last tick.
+            // Only a changed engine slot supersedes that pending save.
+            if self.container.get(index) == Some(stack) {
+                continue;
+            }
             if slot.as_item_stack().as_ref() != stack.as_ref() {
                 slot.set_contents(container_stack(stack)?, None)?;
                 changed = true;
@@ -1228,19 +1233,23 @@ impl QioTile {
             .collect()
     }
 
-    fn flush_container(&self, host: &mut dyn ServerHost, entity: BlockEntityRef) {
+    fn flush_container(&mut self, host: &mut dyn ServerHost, entity: BlockEntityRef) {
         let writes = self.container_writes();
         if writes.is_empty() {
             return;
         }
         let outcome = host.transaction(|host, tx| -> Result<(), BlockEntityItemError> {
-            for (slot, stack) in writes {
-                entity.set_item_slot(host, tx, slot as u32, stack)?;
+            for (slot, stack) in &writes {
+                entity.set_item_slot(host, tx, *slot as u32, stack.clone())?;
             }
             Ok(())
         });
         match outcome {
             Ok(()) => {
+                // A later player edit may restore the exact pre-flush stack.
+                for (slot, stack) in writes {
+                    self.container[slot] = stack;
+                }
                 // `onContentsChanged` -> `markForSave` (`TileEntityQIODriveArray`'s listener).
                 if let Err(error) = entity.set_changed(host) {
                     log::error!("mark QIO container changed: {error:?}");
@@ -1703,6 +1712,41 @@ mod tests {
     fn qio_tile(host: &mut FakeHost, id: &str) -> QioTile {
         let block_type = block_type(id).expect("a declared QIO block type");
         QioTile::new(block_type, None, &*host).expect("a QIO tile value")
+    }
+
+    #[test]
+    fn network_commit_between_array_ticks_reaches_the_engine_drive() {
+        let mut fake = host();
+        let mut tile = qio_tile(&mut fake, QioKind::DriveArray.block_id());
+        let entity = fake.block_entity(fake.level.level(), [0, 0, 0]).unwrap();
+        let empty = drive(&mut fake, 64, 4);
+        let mut host = mekanism_test_host::TestHost::from(fake);
+        host.slots
+            .insert((entity, 0), Ok(Some(empty.as_stack().clone())));
+        let before = [Some(empty.as_stack().clone())];
+        tile.absorb_container(&before).unwrap();
+        let store = QioStore::new(Arc::new(crate::global_lookup::QioGlobalItemLookup::new()));
+        array(&tile)
+            .reconcile_drives(&mut host, entity, &store)
+            .unwrap();
+        let stone = ItemResource::of(&ItemStack::of(empty.item()));
+        host.transaction(|host, tx| store.mass_insert(host, tx, &stone, 7))
+            .unwrap();
+
+        assert!(!tile.absorb_container(&before).unwrap());
+        tile.flush_container(&mut host, entity);
+        let saved = entity.item_slot(&host, 0).unwrap().unwrap();
+        let metadata = saved
+            .get(&mekanism_components::qio::DriveMetadataComponent)
+            .unwrap();
+        assert_eq!((metadata.count, metadata.types), (7, 1));
+        let contents = saved
+            .get(&mekanism_components::qio::DriveContentsComponent)
+            .unwrap();
+        assert_eq!(contents.entries()[0].1, 7);
+        // Substituting the original empty drive after the flush is a real edit.
+        assert!(tile.absorb_container(&before).unwrap());
+        assert_eq!(array(&tile).drive_slots()[0].resource(), Some(empty));
     }
 
     #[test]
