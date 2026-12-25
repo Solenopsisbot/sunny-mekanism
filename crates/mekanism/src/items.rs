@@ -275,6 +275,7 @@ pub fn register_capabilities(registrar: &mut dyn mod_api::Registrar) {
     // `ItemGaugeDropper.MERGED_TANK_CREATOR` (`ItemGaugeDropper.java:28-35`): the fluid and
     // chemical tanks the dropper packet fills and drains (`PacketDropperUse.java:120-130`).
     mekanism_items::ItemGaugeDropper.register(registrar, GAUGE_DROPPER);
+    crate::qio_actions::register_portable_dashboard(registrar);
     let formula = registrar.item_key("mekanism:crafting_formula");
     registrar.item_part(formula, mekanism_items::ItemCraftingFormula);
     let card = registrar.item_key("mekanism:configuration_card");

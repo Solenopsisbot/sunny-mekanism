@@ -122,7 +122,7 @@ class GuestClient:
 
 
 @contextmanager
-def game_process(exe, ctl, resources, root, saves, session, name, *, menu_case=False):
+def game_process(exe, ctl, resources, root, saves, session, name, *, local_view=False):
     game = root / f"game-{session}"
     game.mkdir()
     (game / "saves").symlink_to(saves, target_is_directory=True)
@@ -131,9 +131,9 @@ def game_process(exe, ctl, resources, root, saves, session, name, *, menu_case=F
     sock = game / "ctl.sock"
     command = _make_command(ctl, sock, game, env)
 
-    # Menu cases only touch the block at the player and its immediate neighbours.
-    # Keep scenario view distances unchanged for travel and world generation.
-    view = ["--render-distance", "3"] if menu_case else []
+    # Machine and LAN fixtures stay within a few blocks of each player. Keep
+    # the default streaming area for worldgen and long-distance scenarios.
+    view = ["--render-distance", "3"] if local_view else []
     with (root / f"ctl-{session}.log").open("wb") as log:
         process = subprocess.Popen(
             [exe, "--world", "PA", "--creative", "--headless", "--no-pause", *view,
@@ -165,7 +165,7 @@ def guest_process(exe, ctl, resources, root, session, name, guest_name, port):
 
     with log_path.open("wb") as log:
         process = subprocess.Popen(
-            [exe, "--headless", "--no-pause", "--game-dir", game,
+            [exe, "--headless", "--no-pause", "--render-distance", "3", "--game-dir", game,
              "--resources", resources, "--control-socket", sock],
             cwd=game, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
         try:
@@ -265,7 +265,10 @@ def exercise(binary, ctl, resources, carried, name, case, artifacts):
             packages = sorted(p.name for p in (root / "sunrise-native-mods").iterdir())
             for session, phase in enumerate(PHASES):
                 print(f"{name}: launching {phase}, executable={binary}, packages={packages}", flush=True)
-                with game_process(exe, ctl, resources, root, saves, session, name, menu_case=isinstance(case, Case)) as (command, marker):
+                with game_process(
+                    exe, ctl, resources, root, saves, session, name,
+                    local_view=isinstance(case, Case) or bool(case.guests),
+                ) as (command, marker):
                     if isinstance(case, Scenario):
                         if case.guests:
                             lan = command("lan", "open", "0", "commands")

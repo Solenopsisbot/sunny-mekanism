@@ -12,6 +12,8 @@
 //!   without mutating the held stack or replacing the active menu.
 
 use mekanism_api::security::TypedSecurityUtils;
+use mekanism_components::HostComponentCodec;
+use mekanism_components::qio::{PORTABLE_DASHBOARD_TOTAL_SLOTS, PortableDashboardContents};
 use mekanism_components::registry::descriptors;
 use mekanism_items::item::frequency::{
     HeldItemWindow, PortableDashboardView, open_held_item_window,
@@ -22,6 +24,7 @@ use mekanism_network::to_client::qio::send_kill_item_viewer;
 use mekanism_network::to_server::button::{ButtonOpenError, ClickedItemButton};
 use mekanism_network::to_server::misc::{MenuWindows, select_window};
 use mekanism_network::to_server::qio::ViewerOpening;
+use mekanism_qio::crafting::{CraftingInput, CraftingRecipes};
 use mekanism_qio::crafting::{
     LevelCraftingRecipes, MAX_CRAFTING_WINDOWS, RecipeIntrospectionRefusal, SLOTS_PER_WINDOW,
 };
@@ -31,7 +34,198 @@ use mekanism_qio::transfer::SingularItemTypeSource;
 use mekanism_security::security::{ItemSecurityUtils, SecurityUtils, protection_allowed};
 use mekanism_util::item_access::player_hand_access;
 use mod_api::{Hand, Host, Identifier, ItemPlace, ItemStack, MenuRef, PlayerRef, ServerHost};
-use std::sync::Arc;
+use mod_api::{
+    HostSide, InteractionResult, ItemPart, ItemResource, MenuSlotPlace, ResourceHandler,
+};
+use std::sync::{Arc, LazyLock};
+
+pub(crate) fn register_portable_dashboard(registrar: &mut dyn mod_api::Registrar) {
+    use mekanism_api::security::{ITEM_OWNER, OwnerObject};
+    let key = registrar.item_key(PORTABLE_QIO_DASHBOARD);
+    registrar.item_part(key, PortableUse);
+    registrar.item_capability(&ITEM_OWNER, PORTABLE_QIO_DASHBOARD, |host, place| {
+        crate::personal::ItemSecurityObject::from_place(host, place.clone())
+            .map(|owner| Box::new(owner) as Box<dyn OwnerObject>)
+    });
+    registrar.item_capability(
+        &mod_api::ITEM_ITEMS,
+        PORTABLE_QIO_DASHBOARD,
+        |host, place| {
+            let ItemPlace::PlayerHand { player, .. } = place else {
+                return None;
+            };
+            let level = host.player(*player)?.level(host)?;
+            let resource = place.resource(host)?;
+            static CONTENTS: LazyLock<mod_api::ComponentId> = LazyLock::new(|| {
+                mod_api::ComponentId::new(descriptors::QIO_DASHBOARD.id())
+                    .expect("dashboard component id")
+            });
+            let contents = match resource.value(host, &CONTENTS) {
+                Some(tag) => Some(descriptors::QIO_DASHBOARD.decode(host, &tag)?),
+                None => None,
+            };
+            Some(Box::new(PortableSlots { contents, level })
+                as Box<dyn ResourceHandler<ItemResource>>)
+        },
+    );
+}
+
+#[derive(Clone, Copy)]
+struct PortableUse;
+
+#[mod_api::sunrise_part]
+impl ItemPart for PortableUse {
+    fn use_item(
+        &self,
+        side: HostSide<'_>,
+        event: &mut mod_api::UseItemEvent<'_>,
+    ) -> Option<InteractionResult> {
+        let HostSide::Server(host) = side else {
+            return Some(InteractionResult::SuccessServer);
+        };
+        let player = host.player(event.player)?;
+        if mekanism_items::parts::clicked_hand(host, player, event.hand, event.stack).is_none() {
+            return Some(InteractionResult::Fail);
+        }
+        // ItemPortableQIODashboard.use claims on the first click. Bind the live menu
+        // after claim_or_open_gui commits, as a staged MenuRef cannot back slots.
+        let mut open = false;
+        let result = ItemSecurityUtils::get().claim_or_open_gui(
+            host,
+            player,
+            event.hand,
+            |_, _, _, _, _| open = true,
+        );
+        if !open || result != InteractionResult::SuccessServer {
+            return Some(result);
+        }
+        let hand = event.hand;
+        let opened = open_held_item_window(
+            host,
+            player,
+            hand,
+            HeldItemWindow::Back,
+            |host, _, place| {
+                let resource = place.resource(host)?;
+                // Never represent a linked frequency with an empty inventory.
+                if resource
+                    .value(host, &mod_api::ComponentId::new("mekanism:qio_frequency")?)
+                    .is_some()
+                {
+                    return None;
+                }
+                Some(PortableDashboardView {
+                    // BulkQIOData.encodeToPacket writes false for an unlinked item.
+                    bulk_data: vec![u8::from(false)],
+                    results: std::array::from_fn(|window| MenuSlotPlace::HeldItem {
+                        hand,
+                        slot: PORTABLE_DASHBOARD_TOTAL_SLOTS + window,
+                    }),
+                })
+            },
+        );
+        Some(match opened {
+            Ok(Some(_)) => InteractionResult::SuccessServer,
+            Ok(None) => InteractionResult::Fail,
+            Err(error) => {
+                log::warn!("portable dashboard open refused: {error:?}");
+                InteractionResult::Fail
+            }
+        })
+    }
+}
+
+// GAP(B5): the opening stack is immutable. Expose the real component and the
+// level's recipe outputs, but refuse transfers that would invalidate the binding.
+struct PortableSlots {
+    contents: Option<PortableDashboardContents>,
+    level: mod_api::LevelRef,
+}
+
+impl PortableSlots {
+    fn result(&self, host: &mut dyn ServerHost, index: usize) -> Option<ItemStack> {
+        let window = index.checked_sub(PORTABLE_DASHBOARD_TOTAL_SLOTS)?;
+        let slots = self
+            .contents
+            .as_ref()?
+            .contents()
+            .as_chunks::<SLOTS_PER_WINDOW>()
+            .0
+            .get(window)?;
+        let mut grid = CraftingInput::empty();
+        for (slot, stack) in slots.iter().enumerate() {
+            grid.set(slot, stack.resource().cloned());
+        }
+        if grid.is_empty() {
+            return None;
+        }
+        Some(
+            LevelCraftingRecipes::new(self.level)
+                .resolve(host, &grid)?
+                .output,
+        )
+    }
+}
+
+impl ResourceHandler<ItemResource> for PortableSlots {
+    fn size(&self, _: &mut dyn ServerHost) -> usize {
+        PORTABLE_DASHBOARD_TOTAL_SLOTS + MAX_CRAFTING_WINDOWS
+    }
+    fn resource(&self, host: &mut dyn ServerHost, index: usize) -> Option<ItemResource> {
+        match self
+            .contents
+            .as_ref()
+            .and_then(|data| data.contents().get(index))
+        {
+            Some(stack) => stack.resource().cloned(),
+            None => self.result(host, index).as_ref().map(ItemResource::of),
+        }
+    }
+    fn amount(&self, host: &mut dyn ServerHost, index: usize) -> i64 {
+        match self
+            .contents
+            .as_ref()
+            .and_then(|data| data.contents().get(index))
+        {
+            Some(stack) => stack.amount(),
+            None => self
+                .result(host, index)
+                .map_or(0, |stack| i64::from(stack.count())),
+        }
+    }
+    fn capacity(&self, _: &mut dyn ServerHost, _: usize, _: Option<&ItemResource>) -> i64 {
+        0
+    }
+    fn is_valid(&self, _: &mut dyn ServerHost, _: usize, _: &ItemResource) -> bool {
+        false
+    }
+    fn insert_at(
+        &self,
+        host: &mut dyn ServerHost,
+        tx: &mod_api::TransactionContext,
+        _: usize,
+        _: &ItemResource,
+        _: u32,
+    ) -> Result<u32, mod_api::TransactionError<mod_api::Overanswered>> {
+        if !host.transaction_matches(Some(tx)) {
+            return Err(mod_api::TransactionError::InvalidContext);
+        }
+        Ok(0)
+    }
+    fn extract_at(
+        &self,
+        host: &mut dyn ServerHost,
+        tx: &mod_api::TransactionContext,
+        _: usize,
+        _: &ItemResource,
+        _: u32,
+    ) -> Result<u32, mod_api::TransactionError<mod_api::Overanswered>> {
+        if !host.transaction_matches(Some(tx)) {
+            return Err(mod_api::TransactionError::InvalidContext);
+        }
+        Ok(0)
+    }
+}
 
 /// Which result click a player performed on the selected QIO crafting grid.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

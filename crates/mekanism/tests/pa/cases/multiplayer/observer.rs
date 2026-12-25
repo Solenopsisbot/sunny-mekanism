@@ -140,6 +140,7 @@ struct OpenSession {
 #[derive(Default)]
 struct GuestSession {
     opening: Option<(u128, MenuRef)>,
+    portable_slot: Option<(usize, ItemResource)>,
     changed_dimension: bool,
     completed: bool,
 }
@@ -343,7 +344,7 @@ impl Hooks for MultiplayerObserver {
 
     fn player_container_close(
         &self,
-        _host: &mut dyn ServerHost,
+        host: &mut dyn ServerHost,
         event: &mut PlayerContainerCloseEvent<'_>,
     ) {
         let Some(closed) = event.menu else {
@@ -352,7 +353,24 @@ impl Hooks for MultiplayerObserver {
         if CaseKind::from_env() != CaseKind::Lifecycle {
             let mut guest = self.guest.lock().expect("guest lock");
             if guest.opening == Some((event.player.uuid(), closed)) {
-                guest.completed = true;
+                if CaseKind::from_env() == CaseKind::PortableQio {
+                    let Some((slot, opening)) = guest.portable_slot.as_ref() else {
+                        return;
+                    };
+                    let Some(selected) = event.player.selected_slot(host) else {
+                        return;
+                    };
+                    let original = ItemPlace::PlayerSlot {
+                        player: event.player.uuid(),
+                        slot: *slot as i32,
+                    };
+                    let unchanged = selected != *slot
+                        && original.amount(host) == 1
+                        && original.resource(host).as_ref() == Some(opening);
+                    guest.completed = unchanged;
+                } else {
+                    guest.completed = true;
+                }
             }
         }
         let mut guard = self.open.lock().expect("open lock");
@@ -411,8 +429,43 @@ impl Hooks for MultiplayerObserver {
         let HostSide::Server(host) = side else {
             return;
         };
-        if self.done.load(Ordering::Relaxed) || !self.guest.lock().expect("guest lock").completed {
+        if self.done.load(Ordering::Relaxed) {
             return;
+        }
+        {
+            let mut guest = self.guest.lock().expect("guest lock");
+            if !guest.completed {
+                // open_mod_menu fires the open hook before the item binds its slots.
+                // Observe the live binding on the next server tick, before the hand changes.
+                if let Some((uuid, menu)) = guest.opening
+                    && guest.portable_slot.is_none()
+                    && CaseKind::from_env() == CaseKind::PortableQio
+                    && let Some(player) = host.player(uuid)
+                    && menu.still_valid(host) == Some(true)
+                    && (0..30).all(|slot| {
+                        matches!(
+                            menu.slot_backing(host, slot),
+                            Some(mod_api::MenuSlotBacking::Place(
+                                mod_api::MenuSlotPlace::HeldItem {
+                                    hand: mod_api::Hand::Main,
+                                    ..
+                                }
+                            ))
+                        )
+                    })
+                {
+                    let hand = ItemPlace::PlayerHand {
+                        player: uuid,
+                        hand: mod_api::Hand::Main,
+                    };
+                    if let Some(item) = hand.resource(host)
+                        && item.item().id(host) == Some(CaseKind::PortableQio.guest_menu())
+                    {
+                        guest.portable_slot = player.selected_slot(host).map(|slot| (slot, item));
+                    }
+                }
+                return;
+            }
         }
         let (menu, level, pos) = {
             let guard = self.open.lock().expect("open lock");

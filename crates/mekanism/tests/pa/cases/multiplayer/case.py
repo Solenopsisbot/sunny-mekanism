@@ -152,13 +152,25 @@ def _check_dashboard(guest, original_slot, selected):
         raise AssertionError(f"portable dashboard moved during hand change: {inventory}")
 
 
-def _use_portable_dashboard_and_swap(guest, stand):
+def _use_portable_dashboard_and_swap(guest, stand, reopen):
     guest("command", "/tp @s " + " ".join(map(str, stand)))
     guest("wait", "10")
     # use-item right-clicks the current target. Face open sky, away from both blocks.
     guest("look", "0", "-90")
     dashboard = "mekanism:portable_qio_dashboard"
     selected = guest("select", dashboard)["selected"]
+    # ItemSecurityUtils.claimOrOpenGui consumes the first use to claim a fresh item.
+    # A returning player must already have the claimed stack from the previous save.
+    if not reopen:
+        guest("use-item")
+        guest("wait", "5")  # Let the normal right-click delay expire.
+    for _ in range(100):
+        held = guest("inventory")["hotbar"][selected - 1]
+        if held["item"] == dashboard and '"mekanism:owner"' in held.get("components", ""):
+            break
+        guest("wait", "2")
+    else:
+        raise AssertionError(f"missing dashboard owner (reopen={reopen}): {held}")
     guest("use-item")
     _wait_guest_menu(guest, dashboard)
     # The observer submitted a number-key swap. Allow the server correction to arrive.
@@ -288,7 +300,7 @@ def drive_portable_qio_interop(command, prior_witness, reopen, *, guests=None):
     guest_stand = (drive_array[0] + 0.5, drive_array[1], drive_array[2] - 1.5)
     _interact_block(command, dashboard, "mekanism:qio_dashboard", host_stand)
     command("wait", "10")
-    _use_portable_dashboard_and_swap(guest, guest_stand)
+    _use_portable_dashboard_and_swap(guest, guest_stand, reopen)
     command("wait", "10")
     return prior_witness or {"dashboard": dashboard, "drive_array": drive_array, "guest": GUEST_B}
 
