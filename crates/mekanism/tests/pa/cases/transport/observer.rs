@@ -325,9 +325,9 @@ mod tests {
     use mod_api::prelude::{BlockEntitiesHost, ItemsHost};
     use mod_api::{BlockPos, Capability, Compound, Direction, ITEMS, ResourceHandler};
     use std::collections::HashMap;
-    use std::sync::{Arc, Mutex};
+    use std::sync::Arc;
 
-    static TRANSPORT_LOCK: Mutex<()> = Mutex::new(());
+    use crate::REGISTRY_LOCK as TRANSPORT_LOCK;
 
     /// Polls live level `ITEMS` capability per side (matches `mekanism-transmitter-blocks` tests).
     struct DirectHandlers {

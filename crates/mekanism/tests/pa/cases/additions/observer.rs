@@ -145,9 +145,9 @@ mod tests {
         UnspawnedMobEditor, UnspawnedMobError, UnspawnedMobRead, UnspawnedMobWrite,
     };
     use std::collections::{BTreeMap, BTreeSet};
-    use std::sync::{Arc, Mutex};
+    use std::sync::Arc;
 
-    static P80_ADDITIONS_LOCK: Mutex<()> = Mutex::new(());
+    use crate::REGISTRY_LOCK as P80_ADDITIONS_LOCK;
 
     const ALL_SEVEN_BABIES: [&str; 7] = [
         "mekanismadditions:baby_bogged",
@@ -921,6 +921,9 @@ mod tests {
     }
 
     impl UnspawnedMobWrite for FakeUnspawnedBaby {
+        fn set_invulnerable(&mut self, _: bool) -> Result<(), UnspawnedMobError> {
+            Err(UnspawnedMobError::Unsupported)
+        }
         fn set_equipment(
             &mut self,
             _: EquipmentSlot,

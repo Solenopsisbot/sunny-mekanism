@@ -94,6 +94,9 @@ struct Plan {
     persistent_rows: &'static [SlotSpec],
 }
 
+// All five tile menus append the main inventory and hotbar after the tile's slots.
+const PLAYER_SLOTS: usize = 36;
+
 static PLANS: [(&str, Plan); 5] = [
     (
         "e16-qio_importer",
@@ -517,7 +520,10 @@ impl Fixture {
             Mode::RedstoneAdapter => {
                 assert!(content::lock_machine(value).upgrades().is_none());
                 assert!(content::lock_machine(value).container_slots().is_empty());
-                assert!(open.menu.slot_backing(host, 0).is_none());
+                assert_eq!(
+                    open.menu.slot_backing(host, 0),
+                    Some(MenuSlotBacking::Player(9))
+                );
             }
         }
     }
@@ -557,10 +563,11 @@ impl Fixture {
         plan: &Plan,
         final_state: bool,
     ) -> bool {
-        (0..plan.menu_slots).all(|slot| {
-            let expected = self.expected_slot(&*host, plan, slot, final_state);
-            menu.slot(host, slot).flatten() == expected
-        })
+        menu.slot_count(host) == Some(plan.menu_slots + PLAYER_SLOTS)
+            && (0..plan.menu_slots).all(|slot| {
+                let expected = self.expected_slot(&*host, plan, slot, final_state);
+                menu.slot(host, slot) == Some(expected)
+            })
     }
 
     /// Exercises importer/exporter aborted transaction rollback + committed extraction leaving
@@ -934,12 +941,12 @@ impl Hooks for Fixture {
         if menu.kind(host).flatten().as_deref() != Some(plan.block) {
             return;
         }
-        if plan.menu_slots == 0 && menu.slot_count(host) != Some(0) {
+        if menu.slot_count(host) != Some(plan.menu_slots + PLAYER_SLOTS) {
             return;
         }
         for slot in 0..plan.menu_slots {
             let expected = self.expected_slot(&*host, plan, slot, true);
-            if menu.slot(host, slot).flatten() != expected {
+            if menu.slot(host, slot) != Some(expected) {
                 return;
             }
         }
@@ -970,9 +977,8 @@ mod tests {
         TransactionUnavailable,
     };
     use std::collections::HashMap;
-    use std::sync::Mutex as StdMutex;
 
-    static SERIAL: StdMutex<()> = StdMutex::new(());
+    use crate::REGISTRY_LOCK as SERIAL;
 
     const E16_MENU_JSONS: [(&str, &str); 6] = [
         (
@@ -1015,6 +1021,14 @@ mod tests {
         nbt: Compound,
         data_slots: Vec<i32>,
         items: Vec<Option<ItemStack>>,
+        item_ids: HashMap<mod_api::ItemKey, &'static str>,
+    }
+
+    fn fixture_item_ids(host: &dyn Host) -> HashMap<mod_api::ItemKey, &'static str> {
+        TEST_ITEMS
+            .into_iter()
+            .map(|id| (stack(host, id, 1).item(), id))
+            .collect()
     }
 
     impl ResidentBlockEntity for TestResidentData {
@@ -1046,15 +1060,20 @@ mod tests {
         }
         fn set_nbt(&mut self, key: JavaString, value: Option<Tag>) -> bool {
             match value {
-                Some(v) => self.nbt.insert(key, v).is_none(),
+                Some(v) if self.nbt.get(&key) == Some(&v) => false,
+                Some(v) => {
+                    self.nbt.insert(key, v);
+                    true
+                }
                 None => self.nbt.remove(&key).is_some(),
             }
         }
         fn item_slots(&self) -> usize {
             self.items.len()
         }
-        fn item_slot(&self, _: u32) -> Option<(&str, u32)> {
-            None
+        fn item_slot(&self, slot: u32) -> Option<(&str, u32)> {
+            let item = self.items.get(slot as usize)?.as_ref()?;
+            Some((self.item_ids[&item.item()], item.count()))
         }
         fn copy_item_slot(&self, slot: u32) -> Option<ItemStack> {
             self.items.get(slot as usize).and_then(Clone::clone)
@@ -1319,6 +1338,7 @@ mod tests {
                     .insert((entity, slot as u32), Ok(item.clone()));
             }
             let kind = entity.kind(&self.host.fake).expect("BE type kind");
+            let item_ids = fixture_item_ids(&self.host);
             let mut access = TestBeAccess {
                 host: &mut self.host,
                 entity,
@@ -1328,6 +1348,7 @@ mod tests {
                     nbt,
                     data_slots: Vec::new(),
                     items: initial_items,
+                    item_ids,
                 },
             };
             mod_api::dispatch_block_entity_on_load(mod_api::__private::BlockEntityOnLoadCall {
@@ -1407,8 +1428,13 @@ mod tests {
                     .cloned()
                     .unwrap_or_default();
                 let items: Vec<Option<ItemStack>> = (0..engine_slots)
-                    .map(|slot| entity.item_slot(&self.host, slot as u32).unwrap_or(None))
+                    .map(|slot| {
+                        entity
+                            .item_slot(&self.host, slot as u32)
+                            .expect("read QIO tick slot")
+                    })
                     .collect();
+                let item_ids = fixture_item_ids(&self.host);
                 let mut access = TestBeAccess {
                     host: &mut self.host,
                     entity,
@@ -1418,11 +1444,32 @@ mod tests {
                         nbt,
                         data_slots: Vec::new(),
                         items,
+                        item_ids,
                     },
                 };
                 mod_api::dispatch_block_entity_tick(kind, BlockEntityScope::new(&mut access));
             }
         }
+    }
+
+    #[test]
+    fn resident_drive_view_reports_the_same_item_as_the_full_stack() {
+        E16Harness::run(|h| {
+            let drive = patched_drive(&h.host);
+            let mut data = TestResidentData {
+                id: DRIVE_ARRAY_MENU.to_owned(),
+                nbt: Compound::new(),
+                data_slots: Vec::new(),
+                items: vec![None; 12],
+                item_ids: fixture_item_ids(&h.host),
+            };
+            let slot = DRIVE_SLOT as u32;
+            assert!(data.set_item_slot(slot, Some(drive.clone())).unwrap());
+            assert_eq!(data.item_slot(slot), Some(("mekanism:qio_drive_base", 1)));
+            assert_eq!(data.copy_item_slot(slot), Some(drive));
+            assert!(data.set_item_slot(slot, None).unwrap());
+            assert_eq!(data.item_slot(slot), None);
+        });
     }
 
     #[test]
@@ -1446,6 +1493,9 @@ mod tests {
                 .find(|(id, _)| id == block)
                 .unwrap_or_else(|| panic!("missing menu json for {block}"));
             let parsed: serde_json::Value = serde_json::from_str(json_src).expect("valid json");
+            assert!(parsed["player_inventory"].as_bool().unwrap_or(true));
+            assert!(parsed.get("player_slots").is_none());
+            assert!(!parsed["player_equipment"].as_bool().unwrap_or(false));
             assert_eq!(parsed["slots"].as_u64(), Some(menu.slots as u64), "{block}");
             assert_eq!(
                 parsed["data_slots"].as_i64(),

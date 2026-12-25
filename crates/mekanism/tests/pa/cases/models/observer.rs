@@ -177,9 +177,8 @@ mod tests {
         SpriteRef, StockLayer, StockLayerDraw,
     };
     use std::collections::HashMap;
-    use std::sync::Mutex;
 
-    static P83_MODELS_LOCK: Mutex<()> = Mutex::new(());
+    use crate::REGISTRY_LOCK as P83_MODELS_LOCK;
 
     fn model_ref(slot: u32) -> ModelRef {
         let mut writer = mod_api::wire::Writer::new();

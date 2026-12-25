@@ -900,7 +900,7 @@ mod tests {
 
     /// Serializes production-hook tests sharing process-wide `MACHINE_KEY` / `STORAGE` /
     /// `gui_interaction` statics.
-    static SERIAL: Mutex<()> = Mutex::new(());
+    use crate::REGISTRY_LOCK as SERIAL;
 
     const MENU_JSONS: [(&str, &str); 3] = [
         (

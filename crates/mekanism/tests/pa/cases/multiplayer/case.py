@@ -133,15 +133,43 @@ def _interact_block(command, pos, expected_block, stand):
         raise AssertionError(f"interaction missed {expected_block} at {pos}: {click}")
 
 
+def _wait_guest_menu(guest, expected):
+    marker = guest.marker.with_suffix(".client")
+    for _ in range(100):
+        if marker.is_file() and (actual := marker.read_text()):
+            if actual != expected:
+                raise AssertionError(f"guest expected {expected}, opened {actual}")
+            return
+        guest("wait", "2")
+    raise AssertionError(f"guest never opened {expected}")
+
+
+def _check_dashboard(guest, original_slot, selected):
+    inventory = guest("inventory")
+    original = inventory["hotbar"][original_slot - 1]
+    if (inventory["selected"] != selected or inventory["carried"] is not None
+            or original["item"] != "mekanism:portable_qio_dashboard" or original["count"] != 1):
+        raise AssertionError(f"portable dashboard moved during hand change: {inventory}")
+
+
 def _use_portable_dashboard_and_swap(guest, stand):
     guest("command", "/tp @s " + " ".join(map(str, stand)))
     guest("wait", "10")
-    selected = guest("select", "mekanism:portable_qio_dashboard").get("selected", 1)
+    # use-item right-clicks the current target. Face open sky, away from both blocks.
+    guest("look", "0", "-90")
+    dashboard = "mekanism:portable_qio_dashboard"
+    selected = guest("select", dashboard)["selected"]
     guest("use-item")
+    _wait_guest_menu(guest, dashboard)
+    # The observer submitted a number-key swap. Allow the server correction to arrive.
     guest("wait", "10")
+    _check_dashboard(guest, selected, selected)
+    if guest("state")["screen"] != "container":
+        raise AssertionError("protected swap closed the portable dashboard")
     other_slot = 2 if selected == 1 else 1
     guest("select", str(other_slot))
-    guest("wait", "10")
+    guest("wait-for", "screen", "playing", "--timeout", "30")
+    _check_dashboard(guest, selected, other_slot)
 
 
 def drive_multiplayer_windows(command, prior_witness, reopen, *, guests=None):
@@ -166,7 +194,7 @@ def drive_multiplayer_windows(command, prior_witness, reopen, *, guests=None):
     _interact_block(command, importer, "mekanism:qio_importer", host_stand)
     command("wait", "10")
     _interact_block(guest, chamber, "mekanism:enrichment_chamber", guest_stand)
-    guest("wait", "10")
+    _wait_guest_menu(guest, "mekanism:enrichment_chamber")
     guest("close")
     guest("wait", "5")
     command("wait", "10")
@@ -180,6 +208,15 @@ def inspect_multiplayer_windows_save(save_dir, witness):
     be = block_entity(region, importer_pos, "mekanism:qio_importer")
     verify_storage(be, (), WINDOWS_IMPORTER_UPGRADES)
     return be
+
+
+def _wait_dimension(guest, dimension):
+    for _ in range(100):
+        if guest("state")["dimension"] == dimension:
+            guest("wait-for", "loaded", "--timeout", "300")
+            return
+        guest("wait", "2")
+    raise AssertionError(f"guest did not reach {dimension}")
 
 
 def drive_multiplayer_lifecycle(command, prior_witness, reopen, *, guests=None):
@@ -208,12 +245,12 @@ def drive_multiplayer_lifecycle(command, prior_witness, reopen, *, guests=None):
             "command",
             f"/execute in minecraft:overworld run tp @s {guest_stand[0]} {guest_stand[1]} {guest_stand[2]}",
         )
-        guest("wait", "20")
+        _wait_dimension(guest, "minecraft:overworld")
     _interact_block(guest, drive_array, "mekanism:qio_drive_array", guest_stand)
-    guest("wait", "10")
+    _wait_guest_menu(guest, "mekanism:qio_drive_array")
     if not reopen:
         guest("command", "/execute in minecraft:the_nether run tp @s 0.5 100 0.5")
-        guest("wait", "20")
+        _wait_dimension(guest, "minecraft:the_nether")
     guest.disconnect()
     command("wait", "10")
     return prior_witness or {"dashboard": dashboard, "drive_array": drive_array, "guest": GUEST_B}
@@ -225,6 +262,7 @@ def inspect_multiplayer_lifecycle_save(save_dir, witness):
     dash_pos = tuple(witness["dashboard"])
     dash_be = block_entity(region, dash_pos, "mekanism:qio_dashboard")
     verify_storage(dash_be, (), ())
+    block_entity(region, tuple(witness["drive_array"]), "mekanism:qio_drive_array")
     return dash_be
 
 

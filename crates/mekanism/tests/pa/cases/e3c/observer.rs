@@ -1247,7 +1247,7 @@ mod tests {
 
     /// Serializes tests that install `Mekanism` hooks because `STORAGE` and part dispatch tables
     /// are process-wide statics.
-    static SERIAL: Mutex<()> = Mutex::new(());
+    use crate::REGISTRY_LOCK as SERIAL;
 
     const TEST_ITEMS: [&str; 9] = [
         "minecraft:bucket",

@@ -168,7 +168,7 @@ mod tests {
     use std::num::NonZeroU32;
     use std::sync::{Arc, Mutex};
 
-    static P83_GEAR_LOCK: Mutex<()> = Mutex::new(());
+    use crate::REGISTRY_LOCK as P83_GEAR_LOCK;
 
     const GEAR_TEST_ITEMS: &[&str] = &[
         "mekanism:mekasuit_helmet",

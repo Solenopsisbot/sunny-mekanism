@@ -86,8 +86,17 @@ def manifest(mod):
 
 
 def stage_runner(destination, name):
-    case, observer = discover()[name]
-    mods = installed(case, name)
+    cases = discover()
+    if name is not None:
+        cases = {name: cases[name]}
+    observers = {}
+    groups = {}
+    mods = {}
+    for key, (case, path) in cases.items():
+        selected = installed(case, key)
+        mods.update(selected)
+        module = observers.setdefault(path, f"observer_{len(observers)}" if name is None else "observer")
+        groups.setdefault((module, tuple(selected), key == "n62"), []).append(key)
     template = ROOT / "tools/devrun"
     src = destination / "src"
     src.mkdir(parents=True)
@@ -103,27 +112,38 @@ def stage_runner(destination, name):
         lock = ROOT / "Cargo.lock"
     shutil.copy2(lock, destination)
 
-    built, entries = [], []
-    for mod, (crate, _) in mods.items():
-        version = tomllib.loads(manifest(mod).read_text())["version"]
-        built.append((mod, version))
-        module = "observer" if name == "n62" else crate.replace("-", "_")
-        entries.append(f'ModEntry::new("{mod}", {module}::hooks())')
-    if name != "n62":
-        built.append(("pa_observer", "1.0.0"))
-        entries.append('ModEntry::new("pa_observer", observer::hooks())')
-    records = [f'BuiltMod {{ id: "{mod}", version: "{version}", side: Side::Both }}'
-               for mod, version in built]
+    declarations = "\n".join(
+        f'#[path = {json.dumps(str(path))}]\nmod {module};'
+        for path, module in observers.items()
+    )
+    versions = {mod: tomllib.loads(manifest(mod).read_text())["version"] for mod in mods}
+    versions["pa_observer"] = "1.0.0"
+    arms = []
+    for (observer, ids, fixture), names in groups.items():
+        hooks = {mod: mods[mod][0].replace("-", "_") for mod in ids}
+        # n62 substitutes the fixture for core. Other cases add a separate observer.
+        hooks["mekanism" if fixture else "pa_observer"] = observer
+        entries = ", ".join(f'ModEntry::new("{mod}", {module}::hooks())'
+                            for mod, module in hooks.items())
+        records = ", ".join(
+            f'BuiltMod {{ id: "{mod}", version: "{versions[mod]}", side: Side::Both }}'
+            for mod in hooks
+        )
+        pattern = " | ".join(f'Ok("{key}")' for key in names)
+        arms.append(f'        {pattern} => (|| vec![{entries}], &[{records}]),')
+    dispatch = "\n".join(arms)
     (src / "main.rs").write_text(f'''use mod_api::__private::native::BuiltMod;
 use mod_api::{{ModEntry, Side}};
-#[path = {json.dumps(str(observer))}]
-mod observer;
+{declarations}
 
 fn main() {{
-    assert_eq!(std::env::var("PA_CASE").as_deref(), Ok("{name}"), "wrong PA binary");
+    let (register, built): (fn() -> Vec<ModEntry>, &'static [BuiltMod]) = match std::env::var("PA_CASE").as_deref() {{
+{dispatch}
+        other => panic!("wrong PA binary or invalid PA_CASE: {{other:?}}"),
+    }};
     let startup = sunrise_client::entry::prepare();
     std::hint::black_box(&sunrise_mod_package::holder::CAPABILITY);
-    sunrise_mod_host::main_with(vec![{", ".join(entries)}], &[{", ".join(records)}], &[], startup);
+    sunrise_mod_host::main_with(register(), built, &[], startup);
 }}
 ''')
 
@@ -170,6 +190,8 @@ def stage_packages(destination, carried, name, case):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
-    parser.add_argument("--case", default="n62", choices=discover())
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--case", default="n62", choices=discover())
+    selection.add_argument("--all", action="store_true", help="select any discovered case at startup")
     args = parser.parse_args()
-    stage_runner(args.destination, args.case)
+    stage_runner(args.destination, None if args.all else args.case)

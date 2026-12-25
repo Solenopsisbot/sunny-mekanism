@@ -286,7 +286,7 @@ class MultiplayerCases(unittest.TestCase):
                 save_dir, {"importer": importer_pos}
             )
             dash_be = mp_case.inspect_multiplayer_lifecycle_save(
-                save_dir, {"dashboard": dashboard_pos}
+                save_dir, {"dashboard": dashboard_pos, "drive_array": drive_pos}
             )
             drive_be = mp_case.inspect_portable_qio_save(
                 save_dir, {"drive_array": drive_pos}
@@ -320,6 +320,18 @@ class MultiplayerCases(unittest.TestCase):
             self.assertEqual(scenario.guests, ("GuestB",), name)
             with self.assertRaises(AssertionError, msg=name):
                 scenario.drive(lambda *w: {}, None, False, guests=None)
+
+    def test_wrong_guest_menu_and_displaced_dashboard_are_rejected(self):
+        with TemporaryDirectory() as tmp:
+            def guest(*words):
+                return {"selected": 2, "carried": None, "hotbar": [{"item": None}]}
+
+            guest.marker = Path(tmp) / "guest"
+            guest.marker.with_suffix(".client").write_text("mekanism:qio_dashboard")
+            with self.assertRaisesRegex(AssertionError, "guest expected"):
+                mp_case._wait_guest_menu(guest, "mekanism:portable_qio_dashboard")
+            with self.assertRaisesRegex(AssertionError, "dashboard moved"):
+                mp_case._check_dashboard(guest, 1, 2)
 
     def test_all_three_multiplayer_cases_run_two_client_lan_exercise_end_to_end(self):
         case_specs = {
@@ -368,6 +380,7 @@ class MultiplayerCases(unittest.TestCase):
                         self.session = session
                         self.returncode = None
                         self.connected = role == "host"
+                        self.dimension = "minecraft:overworld"
                         self.sock = Path(self.cmd[self.cmd.index("--control-socket") + 1])
                         self._listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
                         self._listener.bind(str(self.sock))
@@ -469,7 +482,8 @@ class MultiplayerCases(unittest.TestCase):
                         proc.connected = True
                         return ok({"ok": True})
                     if verb == "wait-for":
-                        self.assertEqual(words[1:], ["loaded", "--timeout", "300"])
+                        self.assertIn(words[1:], (["loaded", "--timeout", "300"],
+                                                  ["screen", "playing", "--timeout", "30"]))
                         self.assertTrue(proc.connected)
                         return ok({"ok": True})
                     if verb == "disconnect":
@@ -477,9 +491,11 @@ class MultiplayerCases(unittest.TestCase):
                         proc.connected = False
                         return ok({"ok": True})
                     if verb == "state":
-                        return ok({"player": {"position": [0.5, 64.0, 0.5]}})
+                        return ok({"player": {"position": [0.5, 64.0, 0.5]}, "dimension": proc.dimension, "screen": "container"})
                     if verb == "command":
                         cmdline = words[1]
+                        if cmdline.startswith("/execute in "):
+                            proc.dimension = cmdline.split()[2]
                         if cmdline.startswith("/setblock "):
                             parts = cmdline.split()
                             pos = (int(parts[1]), int(parts[2]), int(parts[3]))
@@ -496,6 +512,8 @@ class MultiplayerCases(unittest.TestCase):
                         return ok({"target": target_by_role.get(proc.role)})
                     if verb == "interact":
                         pos = (int(words[1]), int(words[2]), int(words[3]))
+                        if proc.role != "host":
+                            Path(proc.env["PA_RESULT"]).with_suffix(".client").write_text(world_blocks[pos])
                         return ok({"block": {"pos": list(pos), "block": world_blocks[pos]}})
                     if verb == "select":
                         if words[1] == "mekanism:portable_qio_dashboard":
@@ -503,7 +521,15 @@ class MultiplayerCases(unittest.TestCase):
                         else:
                             selected_slot[proc.role] = int(words[1])
                         return ok({"ok": True, "selected": selected_slot[proc.role]})
-                    if verb in ("use-item", "goto", "close"):
+                    if verb == "use-item":
+                        Path(proc.env["PA_RESULT"]).with_suffix(".client").write_text(
+                            "mekanism:portable_qio_dashboard"
+                        )
+                        return ok({"ok": True})
+                    if verb == "inventory":
+                        return ok({"selected": selected_slot[proc.role], "carried": None,
+                                   "hotbar": [{"item": "mekanism:portable_qio_dashboard", "count": 1}]})
+                    if verb in ("look", "goto", "close"):
                         return ok({"ok": True})
                     if verb == "wait":
                         if proc.role == "host":

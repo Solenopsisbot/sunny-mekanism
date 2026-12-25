@@ -329,9 +329,8 @@ mod tests {
         ResourceOpenError, Tag, TagsUpdateCause, Text,
     };
     use std::io::Cursor;
-    use std::sync::Mutex;
 
-    static P72_SUITE_LOCK: Mutex<()> = Mutex::new(());
+    use crate::REGISTRY_LOCK as P72_SUITE_LOCK;
 
     fn combined_mods() -> Mods {
         vec![

@@ -633,7 +633,7 @@ mod tests {
     use std::sync::Arc;
 
     /// Serializes tests that install `Mekanism` hooks or mutate global retrogen / config state.
-    static SERIAL: Mutex<()> = Mutex::new(());
+    use crate::REGISTRY_LOCK as SERIAL;
 
     // -------------------------------------------------------------------------
     // Real 3D worldgen grid implementing EVERY `FeatureContext` callback used by

@@ -12,7 +12,7 @@ import tempfile
 import time
 
 from region import block_entity, verify_storage
-from runner_source import ROOT, Scenario, discover, installed, stage_packages
+from runner_source import ROOT, Case, Scenario, discover, installed, stage_packages
 
 PHASES = ("first open", "reopen")
 ISOLATED_ENV_KEYS = (
@@ -122,7 +122,7 @@ class GuestClient:
 
 
 @contextmanager
-def game_process(exe, ctl, resources, root, saves, session, name):
+def game_process(exe, ctl, resources, root, saves, session, name, *, menu_case=False):
     game = root / f"game-{session}"
     game.mkdir()
     (game / "saves").symlink_to(saves, target_is_directory=True)
@@ -131,9 +131,12 @@ def game_process(exe, ctl, resources, root, saves, session, name):
     sock = game / "ctl.sock"
     command = _make_command(ctl, sock, game, env)
 
+    # Menu cases only touch the block at the player and its immediate neighbours.
+    # Keep scenario view distances unchanged for travel and world generation.
+    view = ["--render-distance", "3"] if menu_case else []
     with (root / f"ctl-{session}.log").open("wb") as log:
         process = subprocess.Popen(
-            [exe, "--world", "PA", "--creative", "--headless", "--no-pause",
+            [exe, "--world", "PA", "--creative", "--headless", "--no-pause", *view,
              "--game-dir", game, "--resources", resources, "--control-socket", sock],
             cwd=game, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
         try:
@@ -262,7 +265,7 @@ def exercise(binary, ctl, resources, carried, name, case, artifacts):
             packages = sorted(p.name for p in (root / "sunrise-native-mods").iterdir())
             for session, phase in enumerate(PHASES):
                 print(f"{name}: launching {phase}, executable={binary}, packages={packages}", flush=True)
-                with game_process(exe, ctl, resources, root, saves, session, name) as (command, marker):
+                with game_process(exe, ctl, resources, root, saves, session, name, menu_case=isinstance(case, Case)) as (command, marker):
                     if isinstance(case, Scenario):
                         if case.guests:
                             lan = command("lan", "open", "0", "commands")

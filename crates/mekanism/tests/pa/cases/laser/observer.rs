@@ -63,7 +63,6 @@ impl Hooks for LaserObserver {
         host: &mut dyn ServerHost,
         event: &mut PlayerContainerOpenEvent<'_>,
     ) {
-        let case_name = std::env::var("PA_CASE").unwrap_or_default();
         let reopen = std::env::var("PA_REOPEN").is_ok();
         let Some(pos) = event.pos else {
             return;

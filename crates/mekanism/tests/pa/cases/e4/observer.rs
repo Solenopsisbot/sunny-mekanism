@@ -27,6 +27,7 @@
 
 use mekanism::content::{self, MachineAttachment};
 use mekanism_api::AutomationType;
+use mekanism_api::energy::EnergyContainer;
 use mekanism_api::resource::LargeResourceStack;
 use mod_api::{
     ClientHost, ClientTickPostEvent, Compound, Direction, Hooks, Host, HostSide, HostTransaction,
@@ -216,6 +217,23 @@ fn stack(host: &dyn Host, id: &str, count: i32) -> ItemStack {
         .unwrap_or_else(|| panic!("{id:?} is not a registry item"));
     let count = u32::try_from(count).unwrap_or_else(|_| panic!("{count} is not a stack count"));
     ItemStack::new(key, count).unwrap_or_else(|| panic!("{id:?} × {count}: an empty stack"))
+}
+
+fn charge_factory(host: &mut dyn ServerHost, energy: &dyn EnergyContainer) -> i32 {
+    let needed = i32::try_from(energy.needed_as_long()).expect("factory energy room fits i32");
+    if needed == 0 {
+        return 0;
+    }
+    host.transaction(|host, tx| -> Result<(), ()> {
+        let inserted = energy
+            .insert_energy(needed, host, tx, AutomationType::External)
+            .expect("charge factory energy buffer");
+        assert_eq!(inserted, needed);
+        Ok(())
+    })
+    .expect("commit factory charge");
+    assert_eq!(energy.amount_as_long(), energy.capacity_as_long());
+    needed
 }
 
 type Row = (usize, LargeResourceStack<ItemResource>);
@@ -416,40 +434,6 @@ impl Fixture {
             matched &= menu.slot(host, row).flatten() == expected;
         }
         matched
-    }
-
-    /// Feeds energy into a factory through `MachineTile::energy_container`.
-    /// Returns `false` if `e4.rs` has not exposed `energy_container` yet (records refusal cleanly).
-    fn feed_energy(
-        &self,
-        host: &mut dyn ServerHost,
-        value: &MachineAttachment,
-        plan: &Plan,
-    ) -> bool {
-        let Some(buffer) = content::lock_machine(value).energy_container() else {
-            let reason = format!(
-                "energy container unavailable: {} MachineTile::energy_container returned None",
-                plan.block
-            );
-            eprintln!("{}: {reason}", plan.block);
-            self.done.store(true, Ordering::Relaxed);
-            self.mark(&reason);
-            return false;
-        };
-        let room = buffer.capacity_as_long() - buffer.amount_as_long();
-        if room <= 0 {
-            return true;
-        }
-        let amount = i32::try_from(room)
-            .unwrap_or_else(|_| panic!("{} buffer room {room} exceeds i32", plan.block));
-        host.transaction(|host, tx| -> Result<(), ()> {
-            buffer
-                .insert_energy(amount, host, tx, AutomationType::External)
-                .unwrap_or_else(|error| panic!("{} energy: {error:?}", plan.block));
-            Ok(())
-        })
-        .unwrap_or_else(|error| panic!("{} energy: {error:?}", plan.block));
-        true
     }
 
     /// Exercises hopper extraction on the right face, verifies input/back/unsided projections,
@@ -861,9 +845,10 @@ impl Hooks for Fixture {
         if self.ticks_since_open.load(Ordering::Relaxed) < POST_RELOAD_TICKS {
             return;
         }
-        if !self.feed_energy(host, &value, &plan) {
-            return;
-        }
+        let energy = content::lock_machine(&value)
+            .energy_container()
+            .unwrap_or_else(|| panic!("{} must expose its energy container", plan.block));
+        charge_factory(host, energy.as_ref());
         let handlers = content::lock_machine(&value).container_slots();
         let finished = match plan.mode {
             Mode::SawingCanary => {
@@ -932,10 +917,9 @@ impl Hooks for Fixture {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mekanism::content::MachineFamily;
     use mekanism::content::e4::{E4, factory_blocks};
     use mekanism::content::storage;
-    use mekanism::content::{MachineFamily, MachineTile};
-    use mekanism_api::energy::EnergyContainer as _;
     use mekanism_blocks::content::blocktype::{
         FactoryTier, FactoryType, block_type, factory_block_id,
     };
@@ -949,7 +933,7 @@ mod tests {
         FluidKey, Ingredient, IngredientKeysError, ItemKey, ModEntry, Mods, PlayerRef, Recipe,
         RecipeJsonError, ReloadContext, Tags,
     };
-    use std::sync::{Arc, Mutex as StdMutex};
+    use std::sync::Arc;
 
     /// Every item referenced across E4 tests; resolved once per process (first-wins FakeHost rule).
     const TEST_ITEMS: [&str; 12] = [
@@ -989,7 +973,7 @@ mod tests {
         "output": { "count": 4, "id": "minecraft:clay_ball" }
     }"#;
 
-    static HARNESS_LOCK: StdMutex<()> = StdMutex::new(());
+    use crate::REGISTRY_LOCK as HARNESS_LOCK;
 
     fn resolve_test_items(host: &mut TestHost, declared_blocks: &[String]) {
         let mut items: Vec<Identifier> = TEST_ITEMS
@@ -1169,33 +1153,6 @@ mod tests {
         );
         let reload = FakeReload(&host.fake);
         mekanism_recipe_lookup::table::reload(&reload);
-    }
-
-    fn charge_factory(host: &mut TestHost, tile: &mut Box<dyn MachineTile>) {
-        // Production bug (documented under ## Coordinator): `MachineTileOf<FactoryTile>` in
-        // `crates/mekanism/src/content/e4.rs:345-428` does not override `energy_container()`,
-        // so we assert that gap explicitly and charge through the factory's real energy buffer.
-        assert!(
-            tile.energy_container().is_none(),
-            "if e4.rs now implements energy_container(), update port-p42.md"
-        );
-        let energy = tile
-            .factory()
-            .expect("factory tile")
-            .machine()
-            .energy
-            .inner()
-            .clone();
-        let needed = energy.needed_as_long().min(i64::from(i32::MAX)) as i32;
-        assert!(needed > 0);
-        host.transaction(|host, tx| -> Result<(), ()> {
-            let inserted = energy
-                .insert_energy(needed, host, tx, AutomationType::External)
-                .expect("charge factory energy buffer");
-            assert_eq!(inserted, needed);
-            Ok(())
-        })
-        .expect("commit factory charge");
     }
 
     fn place_factory_be(
@@ -1608,7 +1565,8 @@ mod tests {
                 Ok(())
             })
             .expect("seed sparse sawing factory");
-            charge_factory(&mut host, &mut tile);
+            let energy = tile.energy_container().expect("factory energy container");
+            assert!(charge_factory(&mut host, energy.as_ref()) > 0);
 
             // Run 199 ticks: Process 2 advances to 199; Processes 0 & 1 stay idle and Process 1 empty.
             for _ in 0..FACTORY_FINAL_TICK {
@@ -1995,7 +1953,8 @@ mod tests {
                 Ok(())
             })
             .expect("seed sparse enriching factory");
-            charge_factory(&mut host, &mut tile);
+            let energy = tile.energy_container().expect("factory energy container");
+            assert!(charge_factory(&mut host, energy.as_ref()) > 0);
 
             for _ in 0..FACTORY_FINAL_TICK {
                 tile.run(&mut host);

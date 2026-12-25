@@ -183,7 +183,7 @@ mod tests {
     use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering as AtomicOrd};
     use std::sync::{Arc, Mutex};
 
-    static P83_SCREENS_LOCK: Mutex<()> = Mutex::new(());
+    use crate::REGISTRY_LOCK as P83_SCREENS_LOCK;
 
     type RegionDraw = (String, [f32; 4], [f32; 4], Option<u32>);
 

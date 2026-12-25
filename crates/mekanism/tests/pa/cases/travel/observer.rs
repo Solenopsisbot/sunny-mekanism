@@ -149,7 +149,7 @@ impl TravelObserver {
         if plan.block == mekanism::travel_tile::ID
             && let Some(energy) = level.capability(host, &ENERGY, pos, None)
         {
-            let cap = energy.capacity(host).min(u64::from(u32::MAX)) as u32;
+            let cap = energy.capacity(host).clamp(0, i64::from(u32::MAX)) as u32;
             if cap > 0 {
                 let _ = host.transaction(|host, tx| -> Result<(), ()> {
                     let _ = energy.insert(host, tx, cap);
@@ -376,9 +376,9 @@ mod tests {
     use mekanism_test_host::TestHost;
     use mod_api::prelude::{BlockEntitiesHost, EntitiesHost, ItemsHost, KeysHost};
     use mod_api::{BlockSide, BlockUpdateFlags, Compound, Direction, ModEntry, SoundSource};
-    use std::sync::{Arc, Mutex};
+    use std::sync::Arc;
 
-    static WORLD_LOCK: Mutex<()> = Mutex::new(());
+    use crate::REGISTRY_LOCK as WORLD_LOCK;
 
     const OWNER: u128 = 0x0073_0000_0000_0007;
     const CAPACITY: i64 = 5_000_000;

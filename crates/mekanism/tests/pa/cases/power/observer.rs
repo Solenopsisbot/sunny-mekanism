@@ -234,7 +234,7 @@ mod tests {
     use std::sync::atomic::AtomicI64;
     use std::sync::{Arc, Mutex};
 
-    static POWER_LOCK: Mutex<()> = Mutex::new(());
+    use crate::REGISTRY_LOCK as POWER_LOCK;
 
     const ENERGY_CUBE_ID: &str = "mekanism:basic_energy_cube";
     const BATTERY_ITEM_ID: &str = "mekanism:energy_tablet";

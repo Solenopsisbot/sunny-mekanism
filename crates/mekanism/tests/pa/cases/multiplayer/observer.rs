@@ -110,6 +110,14 @@ impl CaseKind {
         }
     }
 
+    fn guest_menu(self) -> &'static str {
+        match self {
+            Self::Windows => "mekanism:enrichment_chamber",
+            Self::Lifecycle => "mekanism:qio_drive_array",
+            Self::PortableQio => "mekanism:portable_qio_dashboard",
+        }
+    }
+
     fn expected_menu(self) -> (&'static str, usize) {
         match self {
             Self::Windows => ("mekanism:qio_importer", 2),
@@ -130,8 +138,16 @@ struct OpenSession {
 }
 
 #[derive(Default)]
+struct GuestSession {
+    opening: Option<(u128, MenuRef)>,
+    changed_dimension: bool,
+    completed: bool,
+}
+
+#[derive(Default)]
 pub struct MultiplayerObserver {
     open: Mutex<Option<OpenSession>>,
+    guest: Mutex<GuestSession>,
     seeded: AtomicBool,
     done: AtomicBool,
     client_synced: AtomicBool,
@@ -273,10 +289,10 @@ impl MultiplayerObserver {
         std::fs::write(path, phase).expect("write server PA marker");
     }
 
-    fn mark_client(&self) {
+    fn mark_client(&self, value: &str) {
         let marker =
             PathBuf::from(std::env::var_os("PA_RESULT").expect("the runner sets PA_RESULT"));
-        std::fs::write(marker.with_extension("client"), b"synced").expect("write client PA marker");
+        std::fs::write(marker.with_extension("client"), value).expect("write client PA marker");
         self.client_synced.store(true, Ordering::Relaxed);
     }
 }
@@ -289,6 +305,15 @@ impl Hooks for MultiplayerObserver {
         event: &mut PlayerContainerOpenEvent<'_>,
     ) {
         let kind = CaseKind::from_env();
+        if event.menu_type == kind.guest_menu() {
+            let Some(menu) = event.menu else { return };
+            let guard = self.open.lock().expect("open lock");
+            let Some(open) = guard.as_ref() else { return };
+            assert_ne!(open.player, event.player, "guest must be a separate player");
+            assert_eq!(open.menu.still_valid(host), Some(true));
+            self.guest.lock().expect("guest lock").opening = Some((event.player, menu));
+            return;
+        }
         let (expected_menu, expected_slots) = kind.expected_menu();
         if event.menu_type != expected_menu {
             return;
@@ -324,6 +349,12 @@ impl Hooks for MultiplayerObserver {
         let Some(closed) = event.menu else {
             return;
         };
+        if CaseKind::from_env() != CaseKind::Lifecycle {
+            let mut guest = self.guest.lock().expect("guest lock");
+            if guest.opening == Some((event.player.uuid(), closed)) {
+                guest.completed = true;
+            }
+        }
         let mut guard = self.open.lock().expect("open lock");
         if guard
             .as_ref()
@@ -334,6 +365,15 @@ impl Hooks for MultiplayerObserver {
     }
 
     fn player_logged_out(&self, _host: &mut dyn ServerHost, event: &mut PlayerLoggedOutEvent<'_>) {
+        if CaseKind::from_env() == CaseKind::Lifecycle {
+            let mut guest = self.guest.lock().expect("guest lock");
+            if guest
+                .opening
+                .is_some_and(|(player, _)| player == event.player)
+            {
+                guest.completed = reopen() || guest.changed_dimension;
+            }
+        }
         let mut guard = self.open.lock().expect("open lock");
         if guard
             .as_ref()
@@ -348,6 +388,16 @@ impl Hooks for MultiplayerObserver {
         _host: &mut dyn ServerHost,
         event: &mut PlayerChangedDimensionEvent<'_>,
     ) {
+        if CaseKind::from_env() == CaseKind::Lifecycle {
+            let mut guest = self.guest.lock().expect("guest lock");
+            if guest
+                .opening
+                .is_some_and(|(player, _)| player == event.player)
+            {
+                guest.changed_dimension =
+                    event.from == "minecraft:overworld" && event.to == "minecraft:the_nether";
+            }
+        }
         let mut guard = self.open.lock().expect("open lock");
         if guard
             .as_ref()
@@ -361,7 +411,7 @@ impl Hooks for MultiplayerObserver {
         let HostSide::Server(host) = side else {
             return;
         };
-        if self.done.load(Ordering::Relaxed) {
+        if self.done.load(Ordering::Relaxed) || !self.guest.lock().expect("guest lock").completed {
             return;
         }
         let (menu, level, pos) = {
@@ -393,9 +443,24 @@ impl Hooks for MultiplayerObserver {
         let Some(menu) = player.container_menu(host) else {
             return;
         };
-        let (expected_menu, _) = CaseKind::from_env().expected_menu();
-        if menu.kind(host).flatten().as_deref() == Some(expected_menu) {
-            self.mark_client();
+        let kind = CaseKind::from_env();
+        let Some(id) = menu.kind(host).flatten() else {
+            return;
+        };
+        if id == kind.guest_menu() {
+            if kind == CaseKind::PortableQio {
+                // Menu order is the three crafting grids, then the main inventory and hotbar.
+                // Number-key swaps must not move the item that owns this opening.
+                let selected = player.selected_slot(host).expect("selected hotbar slot");
+                let swap = mod_api::MenuClick::Swap {
+                    slot: 30,
+                    with: mod_api::SwapWith::Hotbar(selected.try_into().expect("hotbar index")),
+                };
+                assert!(menu.click(host, &[swap]), "submit protected hotbar swap");
+            }
+            self.mark_client(kind.guest_menu());
+        } else if id == kind.expected_menu().0 {
+            self.mark_client("synced");
         }
     }
 }
@@ -468,7 +533,7 @@ mod tests {
 
     /// Global test serialization gate because `Mekanism` holds process-wide session/opening maps
     /// (`QIO_OPENINGS`, `TILE_OPENINGS`, `PlayerState::client()`, `mekanism_menus::client`).
-    static SUITE_LOCK: Mutex<()> = Mutex::new(());
+    use crate::REGISTRY_LOCK as SUITE_LOCK;
 
     type SecurityEntryMap = HashMap<(DimensionKey, [i32; 3]), (u128, SecurityMode)>;
 

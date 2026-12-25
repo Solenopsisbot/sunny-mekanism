@@ -514,11 +514,10 @@ mod tests {
         TagsUpdateCause, TransactionContext, TransactionScopeError, TransactionUnavailable,
     };
     use std::collections::HashMap;
-    use std::sync::Mutex;
 
     /// Serializes tests that install `Mekanism` hooks because `multiblocks::CACHE_KEY`, `LEVELS`,
     /// and `REGISTRY` are process-wide statics (`docs/gaps/port-p23.md`).
-    static SERIAL: Mutex<()> = Mutex::new(());
+    use crate::REGISTRY_LOCK as SERIAL;
 
     const MENU_JSONS: [(&str, &str); 7] = [
         (
@@ -936,8 +935,13 @@ mod tests {
                     placed: HashMap::new(),
                     tick_time: 1,
                 };
-                body(&mut harness);
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    body(&mut harness);
+                }));
                 mod_api::dispatch_server_stopped(&mut harness.host, false);
+                if let Err(payload) = result {
+                    std::panic::resume_unwind(payload);
+                }
             });
         }
 
@@ -2463,7 +2467,7 @@ mod tests {
 
     /// 6. **Failed reformation, cache merge & rejected-resource accounting**
     ///    (`FormationProtocol.java:122-149`, `TileEntityMultiblock.java:320-329`):
-    ///    - Two separate saved Dynamic Tank caches (each holding items in slot 0: 50 + 30 stone =
+    ///    - Two separate saved Dynamic Tank caches (each holding items in the output slot: 50 + 30 stone =
     ///      64 kept + 16 rejected; compatible fluids: 10,000 + 7,500 = 17,500 mB kept; incompatible
     ///      fluid/chemical overflow) merge when their controllers form one structure.
     ///    - Production `multiblocks::finish_formation` -> `dispose()` visits online players via
@@ -2534,7 +2538,32 @@ mod tests {
                 .set_contents(LargeResourceStack::of(stone_res.clone(), 30).unwrap(), None)
                 .unwrap();
 
+            // Stone cannot supply fluid, so try_fill_or_move transfers the entire stack
+            // to the output on this tick. Snapshot before asserting to release the data lock.
+            let check_tank = |data: &mekanism_multiblock::data::SharedData, water_mb, stones| {
+                let (fluid, input, output) = {
+                    let guard = data.lock().unwrap();
+                    let tank = guard.as_any().downcast_ref::<TankMultiblockData>().unwrap();
+                    let slots = &guard.base().inventory_slots;
+                    (
+                        tank.fluid_tank().as_stack(),
+                        slots[0].as_stack(),
+                        slots[1].as_stack(),
+                    )
+                };
+                assert_eq!(
+                    fluid,
+                    LargeResourceStack::of(water.clone(), water_mb).unwrap()
+                );
+                assert_eq!(input, LargeResourceStack::empty());
+                assert_eq!(
+                    output,
+                    LargeResourceStack::of(stone_res.clone(), stones).unwrap()
+                );
+            };
             h.tick();
+            check_tank(&data_a, 10_000, 50);
+            check_tank(&data_b, 7_500, 30);
             mod_api::dispatch_world_save_start(&mut h.host, true);
 
             // Capture the saved `inventory_id` tags from controller A and controller B.
@@ -2648,20 +2677,7 @@ mod tests {
                 MekanismMultiblocks::TANK,
             )
             .expect("completed frame merges both caches and forms");
-            {
-                let guard = merged.lock().unwrap();
-                let tank = guard.as_any().downcast_ref::<TankMultiblockData>().unwrap();
-                assert_eq!(
-                    tank.fluid_tank().amount_as_long(),
-                    17_500,
-                    "compatible fluids sum exactly: 10,000 + 7,500 = 17,500 mB"
-                );
-                assert_eq!(
-                    guard.base().inventory_slots[0].amount_as_long(),
-                    64,
-                    "slot 0 keeps max stack size 64 of 50 + 30 stones"
-                );
-            }
+            check_tank(&merged, 17_500, 64);
             assert_eq!(
                 h.host.spawned_items.len(),
                 1,
@@ -2693,12 +2709,7 @@ mod tests {
                 MekanismMultiblocks::TANK,
             )
             .unwrap();
-            {
-                let guard = reformed.lock().unwrap();
-                let tank = guard.as_any().downcast_ref::<TankMultiblockData>().unwrap();
-                assert_eq!(tank.fluid_tank().amount_as_long(), 17_500);
-                assert_eq!(guard.base().inventory_slots[0].amount_as_long(), 64);
-            }
+            check_tank(&reformed, 17_500, 64);
 
             // Also verify incompatible fluid rejection in `TankCache::merge`
             // (`FormationProtocol.java:122-149`: rejected fluids create no item drop or radiation).

@@ -290,7 +290,7 @@ mod tests {
     use std::num::NonZeroU32;
     use std::sync::{Arc, Mutex};
 
-    static P80_TOOLS_LOCK: Mutex<()> = Mutex::new(());
+    use crate::REGISTRY_LOCK as P80_TOOLS_LOCK;
 
     fn core_only_mods() -> Mods {
         vec![ModEntry::new("mekanism", Box::new(mekanism::Mekanism))].into()

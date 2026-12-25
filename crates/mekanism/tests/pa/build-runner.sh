@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the selected case in the port sandbox, e.g. build-runner.sh --case chamber.
+# Use --all for runtime PA_CASE selection, --case NAME for one case, or no args for n62.
 set -eu
 root=$(pwd -P)
 build=$(mktemp -d)
