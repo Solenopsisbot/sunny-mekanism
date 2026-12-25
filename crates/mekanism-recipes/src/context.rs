@@ -20,11 +20,11 @@
 use crate::json::{self, RecipeJsonError};
 use mekanism_api::chemical::ChemicalResource;
 use mod_api::prelude::{BlockStatesHost, ItemsHost, RecipesHost, TagsHost};
+use mod_api::serde_json::Value;
 use mod_api::{
     FluidKey, FluidStack, Host, Identifier, Ingredient, IngredientKeysError, ItemKey, ItemStack,
     Recipe, ReloadContext, SizedFluidIngredient, TagKey, TagMembers, Tags,
 };
-use serde_json::Value;
 use std::sync::Arc;
 
 /// The registries, stacks and tag tables one recipe file is resolved against

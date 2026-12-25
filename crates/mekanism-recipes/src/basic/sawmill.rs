@@ -32,8 +32,8 @@ use crate::mekanism_recipe::{MekanismRecipe, RecipeMeta};
 use crate::sawmill::{ChanceOutput, SawmillRecipe};
 use crate::single_input::{ItemInputRecipe, SingleInputRecipe};
 use crate::types;
+use mod_api::serde_json::Value;
 use mod_api::{ItemStack, RandomSource};
-use serde_json::Value;
 
 /// One item in, a main and a chance-based secondary item out (`BasicSawmillRecipe`).
 pub struct BasicSawmillRecipe {
@@ -205,7 +205,7 @@ mod tests {
           "secondary_output": {"id": "minecraft:coal"}
         }"##;
         let context = TestContext::new();
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         let recipe = BasicSawmillRecipe::from_json(&context, &value).unwrap();
 
         assert_eq!(recipe.type_id(), types::NAME_SAWING);
@@ -237,7 +237,7 @@ mod tests {
           "main_output": {"count": 7, "id": "minecraft:oak_planks"}
         }"##;
         let context = TestContext::new();
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         let recipe = BasicSawmillRecipe::from_json(&context, &value).unwrap();
         assert_eq!(recipe.secondary_chance(), 0.0);
         assert!(recipe.secondary_output_raw().is_none());
@@ -277,7 +277,7 @@ mod tests {
             ),
         ];
         for case in cases {
-            let value: Value = serde_json::from_str(&case).unwrap();
+            let value: Value = mod_api::serde_json::from_str(&case).unwrap();
             assert!(
                 BasicSawmillRecipe::from_json(&context, &value).is_err(),
                 "{case}"
@@ -289,7 +289,7 @@ mod tests {
             r##"{{"type":"mekanism:sawing","input":{input},"main_output":{main},
                  "secondary_output":{secondary}}}"##
         );
-        let value: Value = serde_json::from_str(&case).unwrap();
+        let value: Value = mod_api::serde_json::from_str(&case).unwrap();
         let recipe = BasicSawmillRecipe::from_json(&context, &value).unwrap();
         assert_eq!(recipe.secondary_chance(), 0.0);
         assert!(recipe.secondary_output_raw().is_some());
@@ -299,7 +299,7 @@ mod tests {
             r##"{{"type":"mekanism:sawing","input":{input},"secondary_chance":0.5,
                  "secondary_output":{secondary}}}"##
         );
-        let value: Value = serde_json::from_str(&case).unwrap();
+        let value: Value = mod_api::serde_json::from_str(&case).unwrap();
         let recipe = BasicSawmillRecipe::from_json(&context, &value).unwrap();
         assert!(recipe.main_output_raw().is_none());
         assert_eq!(recipe.secondary_chance(), 0.5);

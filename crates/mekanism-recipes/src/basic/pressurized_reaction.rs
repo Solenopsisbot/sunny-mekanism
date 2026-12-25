@@ -24,8 +24,8 @@ use crate::mekanism_recipe::{MekanismRecipe, RecipeMeta};
 use crate::pressurized_reaction::{PressurizedReactionRecipe, PressurizedReactionRecipeOutput};
 use crate::types;
 use mekanism_api::chemical::ChemicalStack;
+use mod_api::serde_json::Value;
 use mod_api::{FluidStack, ItemStack, RandomSource};
-use serde_json::Value;
 
 /// An item, a fluid and a chemical in; an item and/or a chemical out
 /// (`BasicPressurizedReactionRecipe`).
@@ -191,7 +191,7 @@ mod tests {
                      "item": {"id": "mekanism:dust_sulfur"}}
         }"##;
         let context = context();
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         let recipe = BasicPressurizedReactionRecipe::from_json(&context, &value).unwrap();
 
         assert_eq!(recipe.type_id(), types::NAME_REACTION);
@@ -217,7 +217,7 @@ mod tests {
             output.chemical,
             Some(
                 ChemicalStackTemplate::from_json(
-                    &serde_json::json!({"id": "mekanism:hydrogen", "amount": 100})
+                    &mod_api::serde_json::json!({"id": "mekanism:hydrogen", "amount": 100})
                 )
                 .unwrap()
             )
@@ -236,16 +236,16 @@ mod tests {
           "item_input": {"count": 1, "ingredient": "#c:dusts/coal"},
           "output": {"item": {"id": "mekanism:dust_sulfur"}}
         }"##;
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         let recipe = BasicPressurizedReactionRecipe::from_json(&context, &value).unwrap();
         assert_eq!(recipe.energy_required(), 10);
 
         let json = json.replace("\"duration\": 60", "\"duration\": 0");
-        let value: Value = serde_json::from_str(&json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(&json).unwrap();
         assert!(BasicPressurizedReactionRecipe::from_json(&context, &value).is_err());
 
         let json = json.replace("\"energy_required\": 10", "\"energy_required\": -1");
-        let value: Value = serde_json::from_str(&json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(&json).unwrap();
         assert!(BasicPressurizedReactionRecipe::from_json(&context, &value).is_err());
     }
 }

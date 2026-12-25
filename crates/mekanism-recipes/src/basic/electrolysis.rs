@@ -21,8 +21,8 @@ use crate::mekanism_recipe::{MekanismRecipe, RecipeMeta};
 use crate::single_input::{FluidInputRecipe, SingleInputRecipe};
 use crate::types;
 use mekanism_api::chemical::ChemicalResource;
+use mod_api::serde_json::Value;
 use mod_api::{FluidStack, RandomSource};
-use serde_json::Value;
 
 /// One fluid in, two chemicals out (`BasicElectrolysisRecipe`).
 pub struct BasicElectrolysisRecipe {
@@ -135,7 +135,7 @@ mod tests {
                      "right": {"amount": 1, "id": "mekanism:oxygen"}}
         }"##;
         let context = context();
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         let recipe = BasicElectrolysisRecipe::from_json(&context, &value).unwrap();
 
         assert_eq!(recipe.type_id(), types::NAME_SEPARATING);
@@ -160,7 +160,7 @@ mod tests {
                      "right": {"amount": 1, "id": "mekanism:oxygen"}}
         }"##;
         let context = context();
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         let recipe = BasicElectrolysisRecipe::from_json(&context, &value).unwrap();
         assert_eq!(recipe.energy_multiplier(), 3);
 
@@ -171,7 +171,7 @@ mod tests {
           "output": {"left": {"amount": 2, "id": "mekanism:hydrogen"},
                      "right": {"amount": 1, "id": "mekanism:oxygen"}}
         }"##;
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         assert!(BasicElectrolysisRecipe::from_json(&context, &value).is_err());
     }
 }

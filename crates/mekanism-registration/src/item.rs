@@ -260,20 +260,20 @@ pub fn apply_name_color_defaults(
 /// Inserts or updates `"color": "#RRGGBB"` on `"minecraft:item_name"` inside a default-component
 /// JSON map (`ItemDeferredRegister.java:58-67`).
 pub fn apply_item_name_color(
-    components: &mut serde_json::Map<String, serde_json::Value>,
+    components: &mut mod_api::serde_json::Map<String, mod_api::serde_json::Value>,
     fallback_translation_key: &str,
     rgb: u32,
 ) {
     let hex = format!("#{:06x}", rgb & 0x00FF_FFFF);
     match components.get_mut("minecraft:item_name") {
-        Some(serde_json::Value::Object(obj)) => {
-            obj.insert("color".into(), serde_json::Value::String(hex));
+        Some(mod_api::serde_json::Value::Object(obj)) => {
+            obj.insert("color".into(), mod_api::serde_json::Value::String(hex));
         }
-        Some(serde_json::Value::String(text)) => {
+        Some(mod_api::serde_json::Value::String(text)) => {
             let owned = text.clone();
             components.insert(
                 "minecraft:item_name".into(),
-                serde_json::json!({
+                mod_api::serde_json::json!({
                     "text": owned,
                     "color": hex,
                 }),
@@ -282,7 +282,7 @@ pub fn apply_item_name_color(
         _ => {
             components.insert(
                 "minecraft:item_name".into(),
-                serde_json::json!({
+                mod_api::serde_json::json!({
                     "translate": fallback_translation_key,
                     "color": hex,
                 }),
@@ -307,15 +307,15 @@ mod tests {
 
     #[test]
     fn apply_item_name_color_sets_hex_color_preserving_translate() {
-        let mut map = serde_json::Map::new();
+        let mut map = mod_api::serde_json::Map::new();
         map.insert(
             "minecraft:item_name".into(),
-            serde_json::json!({ "translate": "item.mekanism.ingot_osmium" }),
+            mod_api::serde_json::json!({ "translate": "item.mekanism.ingot_osmium" }),
         );
         apply_item_name_color(&mut map, "item.mekanism.ingot_osmium", 0x55FFFF);
         assert_eq!(
             map.get("minecraft:item_name"),
-            Some(&serde_json::json!({
+            Some(&mod_api::serde_json::json!({
                 "translate": "item.mekanism.ingot_osmium",
                 "color": "#55ffff"
             }))

@@ -19,8 +19,8 @@ use crate::mekanism_recipe::{MekanismRecipe, RecipeMeta};
 use crate::single_input::{ItemInputRecipe, SingleInputRecipe};
 use crate::types;
 use mekanism_api::chemical::ChemicalStackTemplate;
+use mod_api::serde_json::Value;
 use mod_api::{ItemStack, RandomSource};
-use serde_json::Value;
 use std::marker::PhantomData;
 
 /// One item in, one chemical out (`BasicItemStackToChemicalRecipe`).
@@ -148,7 +148,7 @@ mod tests {
           }
         }"##;
         let context = context();
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         let recipe = BasicChemicalOxidizerRecipe::from_json(&context, &value).unwrap();
 
         assert_eq!(recipe.type_id(), types::NAME_OXIDIZING);
@@ -171,7 +171,7 @@ mod tests {
           "output": {"amount": 45, "id": "mekanism:bio"}
         }"##;
         let context = context();
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         let recipe = BasicChemicalConversionRecipe::from_json(&context, &value).unwrap();
         assert_eq!(recipe.type_id(), types::NAME_CHEMICAL_CONVERSION);
         assert_eq!(recipe.experience(), 0.0);

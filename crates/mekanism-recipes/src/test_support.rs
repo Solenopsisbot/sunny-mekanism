@@ -284,7 +284,7 @@ impl RecipeContext for TestContext {
         self.host.fluid_key(&namespaced(id))
     }
 
-    fn item_stack(&self, value: &serde_json::Value) -> Result<ItemStack, RecipeJsonError> {
+    fn item_stack(&self, value: &mod_api::serde_json::Value) -> Result<ItemStack, RecipeJsonError> {
         // `ItemStackTemplate.CODEC`: `id`, `count` (1 by default, up to 99) and components.
         let field = "output";
         let object = value.as_object().ok_or_else(|| {
@@ -307,7 +307,7 @@ impl RecipeContext for TestContext {
             .ok_or_else(|| RecipeJsonError::invalid(field, format!("unknown item `{id}`")))?;
         let count = object
             .get("count")
-            .and_then(serde_json::Value::as_u64)
+            .and_then(mod_api::serde_json::Value::as_u64)
             .unwrap_or(1);
         let count = u32::try_from(count)
             .ok()
@@ -319,7 +319,10 @@ impl RecipeContext for TestContext {
             .ok_or_else(|| RecipeJsonError::invalid(field, "a nonempty stack".to_owned()))
     }
 
-    fn fluid_stack(&self, value: &serde_json::Value) -> Result<FluidStack, RecipeJsonError> {
+    fn fluid_stack(
+        &self,
+        value: &mod_api::serde_json::Value,
+    ) -> Result<FluidStack, RecipeJsonError> {
         // `FluidStackTemplate.MAP_CODEC`: `id` and a positive `amount`.
         let field = "output";
         let object = value.as_object().ok_or_else(|| {
@@ -336,7 +339,7 @@ impl RecipeContext for TestContext {
             .ok_or_else(|| RecipeJsonError::invalid(field, format!("unknown fluid `{id}`")))?;
         let amount = object
             .get("amount")
-            .and_then(serde_json::Value::as_u64)
+            .and_then(mod_api::serde_json::Value::as_u64)
             .and_then(|amount| u32::try_from(amount).ok())
             .filter(|amount| *amount > 0)
             .ok_or_else(|| {
@@ -365,7 +368,7 @@ impl RecipeContext for TestContext {
 
     fn fluid_ingredient(
         &self,
-        value: &serde_json::Value,
+        value: &mod_api::serde_json::Value,
     ) -> Result<mod_api::SizedFluidIngredient, RecipeJsonError> {
         mod_api::SizedFluidIngredient::from_json(value, &self.host.recipes).ok_or_else(|| {
             RecipeJsonError::invalid(

@@ -26,8 +26,8 @@
 //! The engine tests the criterion's `player` predicate itself, after the matcher, as
 //! `SimpleCriterionTrigger` does.
 
+use mod_api::serde_json::Value;
 use mod_api::{CriterionContext, CriterionTest, CriterionTestError, EntityTypeKey, Identifier};
-use serde_json::Value;
 
 /// The trigger ids `MekanismCriteriaTriggers` registers (`MekanismCriteriaTriggers.java:27-47`,
 /// fields at `:35-46`).
@@ -429,25 +429,25 @@ mod tests {
         };
         assert_eq!(trigger.test(&ConditionsOnly(Value::Null)), Ok(true));
         assert_eq!(
-            trigger.test(&ConditionsOnly(serde_json::json!({}))),
+            trigger.test(&ConditionsOnly(mod_api::serde_json::json!({}))),
             Ok(true)
         );
         assert_eq!(
             trigger.test(&ConditionsOnly(
-                serde_json::json!({"skin": "mekanism:pride"})
+                mod_api::serde_json::json!({"skin": "mekanism:pride"})
             )),
             Ok(true)
         );
         assert_eq!(
             trigger.test(&ConditionsOnly(
-                serde_json::json!({"skin": "mekanism:trans"})
+                mod_api::serde_json::json!({"skin": "mekanism:trans"})
             )),
             Ok(false)
         );
         assert!(
             trigger
                 .test(&ConditionsOnly(
-                    serde_json::json!({"skin": "NOT A VALID ID!"})
+                    mod_api::serde_json::json!({"skin": "NOT A VALID ID!"})
                 ))
                 .is_err()
         );
@@ -456,8 +456,8 @@ mod tests {
     #[test]
     fn configuration_card_distinguishes_copy_and_paste_criteria() {
         // ConfigurationCardTrigger.java:22-30; configuration_copying.json:7-16.
-        let copy_cond = ConditionsOnly(serde_json::json!({"copy": true}));
-        let paste_cond = ConditionsOnly(serde_json::json!({"copy": false}));
+        let copy_cond = ConditionsOnly(mod_api::serde_json::json!({"copy": true}));
+        let paste_cond = ConditionsOnly(mod_api::serde_json::json!({"copy": false}));
         assert_eq!(ConfigurationCard { copy: true }.test(&copy_cond), Ok(true));
         assert_eq!(
             ConfigurationCard { copy: true }.test(&paste_cond),
@@ -473,7 +473,7 @@ mod tests {
         );
         assert!(
             ConfigurationCard { copy: true }
-                .test(&ConditionsOnly(serde_json::json!({})))
+                .test(&ConditionsOnly(mod_api::serde_json::json!({})))
                 .is_err()
         );
     }
@@ -481,12 +481,15 @@ mod tests {
     #[test]
     fn mekanism_damage_enforces_damage_type_killed_flag_and_validates_both_fields() {
         // MekanismDamageTrigger.java:26-44; radiation_poisoning.json, radiation_poisoning_death.json, laser_death.json.
-        let rad_hurt =
-            ConditionsOnly(serde_json::json!({"damage": "mekanism:radiation", "killed": false}));
-        let rad_kill =
-            ConditionsOnly(serde_json::json!({"damage": "mekanism:radiation", "killed": true}));
-        let laser_kill =
-            ConditionsOnly(serde_json::json!({"damage": "mekanism:laser", "killed": true}));
+        let rad_hurt = ConditionsOnly(
+            mod_api::serde_json::json!({"damage": "mekanism:radiation", "killed": false}),
+        );
+        let rad_kill = ConditionsOnly(
+            mod_api::serde_json::json!({"damage": "mekanism:radiation", "killed": true}),
+        );
+        let laser_kill = ConditionsOnly(
+            mod_api::serde_json::json!({"damage": "mekanism:laser", "killed": true}),
+        );
 
         let mut survived_rad = MekanismDamage {
             damage_type: "mekanism:radiation",
@@ -508,7 +511,7 @@ mod tests {
         assert!(
             survived_rad
                 .test(&ConditionsOnly(
-                    serde_json::json!({"damage": "mekanism:laser", "killed": "yes"})
+                    mod_api::serde_json::json!({"damage": "mekanism:laser", "killed": "yes"})
                 ))
                 .is_err()
         );
@@ -517,10 +520,10 @@ mod tests {
     #[test]
     fn gauge_dropper_and_tier_installer_match_any_or_exact_and_refuse_unknown_enum() {
         // UseGaugeDropperTrigger.java:24-47 (cleaning_gauges.json) and UseTierInstallerTrigger.java:24-56 (factory.json).
-        let any = ConditionsOnly(serde_json::json!({"action": "any"}));
-        let dump = ConditionsOnly(serde_json::json!({"action": "dump"}));
-        let fill = ConditionsOnly(serde_json::json!({"action": "fill"}));
-        let bogus = ConditionsOnly(serde_json::json!({"action": "bogus"}));
+        let any = ConditionsOnly(mod_api::serde_json::json!({"action": "any"}));
+        let dump = ConditionsOnly(mod_api::serde_json::json!({"action": "dump"}));
+        let fill = ConditionsOnly(mod_api::serde_json::json!({"action": "fill"}));
+        let bogus = ConditionsOnly(mod_api::serde_json::json!({"action": "bogus"}));
 
         let mut dropper = UseGaugeDropper {
             action: UseDropperAction::Dump,
@@ -530,8 +533,8 @@ mod tests {
         assert_eq!(dropper.test(&fill), Ok(false));
         assert!(dropper.test(&bogus).is_err());
 
-        let elite = ConditionsOnly(serde_json::json!({"action": "elite"}));
-        let basic = ConditionsOnly(serde_json::json!({"action": "basic"}));
+        let elite = ConditionsOnly(mod_api::serde_json::json!({"action": "elite"}));
+        let basic = ConditionsOnly(mod_api::serde_json::json!({"action": "basic"}));
         let mut installer = UseTierInstaller {
             tier: BaseTier::Elite,
         };
@@ -551,7 +554,7 @@ mod tests {
         let creeper = host.entity(10).unwrap().kind(&host).unwrap();
         let pig = host.entity(11).unwrap().kind(&host).unwrap();
         let mut context = ExperimentContext {
-            conditions: serde_json::json!({"type": "#c:creepers"}),
+            conditions: mod_api::serde_json::json!({"type": "#c:creepers"}),
             creeper,
         };
         let mut experiment = SpsExperiment {
@@ -560,7 +563,7 @@ mod tests {
         assert_eq!(experiment.test(&context), Ok(true));
         experiment.entity_type = pig;
         assert_eq!(experiment.test(&context), Ok(false));
-        context.conditions = serde_json::json!({});
+        context.conditions = mod_api::serde_json::json!({});
         assert!(experiment.test(&context).is_err());
     }
 }

@@ -18,8 +18,8 @@ use crate::mekanism_recipe::{MekanismRecipe, RecipeMeta};
 use crate::two_input::TwoInputMekRecipe;
 use crate::types;
 use mekanism_api::chemical::{ChemicalStack, ChemicalStackTemplate};
+use mod_api::serde_json::Value;
 use mod_api::{FluidStack, RandomSource};
-use serde_json::Value;
 
 /// A fluid and a chemical in, one chemical out (`BasicFluidChemicalToChemicalRecipe`).
 pub struct BasicWashingRecipe {
@@ -131,7 +131,7 @@ mod tests {
           "output": {"amount": 1, "id": "mekanism:clean_osmium"}
         }"##;
         let context = TestContext::new().fluids_in("minecraft:water", ["minecraft:water"]);
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         let recipe = BasicWashingRecipe::from_json(&context, &value).unwrap();
 
         assert_eq!(recipe.type_id(), types::NAME_WASHING);

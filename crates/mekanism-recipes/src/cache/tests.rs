@@ -17,12 +17,12 @@ use mekanism_api::AutomationType;
 use mekanism_api::chemical::ChemicalResource;
 use mekanism_api::energy::{EnergyContainer, EnergyTransferError};
 use mekanism_api::resource::{LargeResourceStack, ResourceContainer};
+use mod_api::serde_json::Value;
 use mod_api::testing::FakeHost;
 use mod_api::{
     FluidResource, HostTransaction, ItemResource, LegacyRandomSource, ServerHost, SnapshotJournal,
     TransactionContext,
 };
-use serde_json::Value;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -34,7 +34,7 @@ const CRUSHING: &str = r#"{
 }"#;
 
 fn crushing() -> Arc<BasicCrushingRecipe> {
-    let value: Value = serde_json::from_str(CRUSHING).unwrap();
+    let value: Value = mod_api::serde_json::from_str(CRUSHING).unwrap();
     Arc::new(BasicCrushingRecipe::from_json(&TestContext::new(), &value).unwrap())
 }
 
@@ -425,7 +425,7 @@ fn a_paused_recipe_does_nothing_until_unpaused() {
 fn a_constant_chemical_is_spread_over_the_operations_ticks() {
     // The nucleosynthesizer's shape: three ticks at one operation each; the recipe's chemical
     // amount is 10, so 10 units are drained per tick and 30 in total.
-    let value: Value = serde_json::json!({
+    let value: Value = mod_api::serde_json::json!({
         "type": "mekanism:nucleosynthesizing",
         "item_input": {"count": 1, "ingredient": "minecraft:stone"},
         "chemical_input": {"amount": 10, "ingredient": "mekanism:hydrogen"},
@@ -486,7 +486,7 @@ fn a_constant_chemical_is_spread_over_the_operations_ticks() {
 //   the pause Java documents ("we don't force reset based on secondary per tick usages", :96-98).
 #[test]
 fn a_constant_chemical_that_ran_dry_pauses() {
-    let value: Value = serde_json::json!({
+    let value: Value = mod_api::serde_json::json!({
         "type": "mekanism:nucleosynthesizing",
         "item_input": {"count": 1, "ingredient": "minecraft:stone"},
         "chemical_input": {"amount": 10, "ingredient": "mekanism:hydrogen"},
@@ -544,7 +544,7 @@ fn a_constant_chemical_that_ran_dry_pauses() {
 
 #[test]
 fn an_orderless_pair_matches_either_way_round() {
-    let value: Value = serde_json::json!({
+    let value: Value = mod_api::serde_json::json!({
         "type": "mekanism:chemical_infusing",
         "left_input": {"amount": 1, "ingredient": "mekanism:hydrogen"},
         "right_input": {"amount": 1, "ingredient": "mekanism:oxygen"},
@@ -577,7 +577,7 @@ fn an_orderless_pair_matches_either_way_round() {
 #[test]
 fn a_rotary_recipe_without_the_machines_direction_is_a_mismatch() {
     // Fluid to chemical only: no `chemical_input`/`fluid_output` pair.
-    let value: Value = serde_json::json!({
+    let value: Value = mod_api::serde_json::json!({
         "type": "mekanism:rotary",
         "fluid_input": {"amount": 1, "ingredient": "minecraft:water"},
         "chemical_output": {"amount": 50, "id": "mekanism:hydrogen"}
@@ -616,7 +616,7 @@ fn a_rotary_recipe_without_the_machines_direction_is_a_mismatch() {
         Arc::new(
             BasicRotaryRecipe::from_json(
                 &TestContext::new(),
-                &serde_json::json!({
+                &mod_api::serde_json::json!({
                     "type": "mekanism:rotary",
                     "fluid_input": {"amount": 1, "ingredient": "minecraft:water"},
                     "chemical_output": {"amount": 50, "id": "mekanism:hydrogen"}

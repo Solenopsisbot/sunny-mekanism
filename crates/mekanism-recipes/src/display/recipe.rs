@@ -542,7 +542,7 @@ impl NucleosynthesizingRecipeDisplay {
 mod tests {
     use super::*;
     use mekanism_api::chemical::{self, Chemical, ChemicalResource};
-    use serde_json::json;
+    use mod_api::serde_json::json;
 
     fn chemical_lookup(resource: &ChemicalResource) -> Option<Box<dyn Chemical>> {
         let tint = match resource.id().as_str() {

@@ -24,8 +24,8 @@ use crate::mekanism_recipe::{MekanismRecipe, RecipeMeta};
 use crate::two_input::TwoInputMekRecipe;
 use crate::types;
 use mekanism_api::chemical::ChemicalStack;
+use mod_api::serde_json::Value;
 use mod_api::{ItemStack, RandomSource};
-use serde_json::Value;
 use std::marker::PhantomData;
 
 /// An item and a chemical in, one item out (`BasicItemStackChemicalToItemStackRecipe`).
@@ -208,7 +208,7 @@ mod tests {
           "per_tick_usage": true
         }"##;
         let context = context();
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         let recipe = BasicPurifyingRecipe::from_json(&context, &value).unwrap();
 
         assert_eq!(recipe.type_id(), types::NAME_PURIFYING);
@@ -246,7 +246,7 @@ mod tests {
           "per_tick_usage": true
         }"##;
         let context = context();
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         let recipe = BasicCompressingRecipe::from_json(&context, &value).unwrap();
         assert_eq!(recipe.type_id(), types::NAME_COMPRESSING);
         assert_eq!(recipe.output_raw().count(), 1);
@@ -258,7 +258,7 @@ mod tests {
           "item_input": {"count": 1, "ingredient": "#c:dusts/glowstone"},
           "output": {"id": "mekanism:ingot_refined_glowstone"}
         }"##;
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         assert!(BasicCompressingRecipe::from_json(&context, &value).is_err());
     }
 }

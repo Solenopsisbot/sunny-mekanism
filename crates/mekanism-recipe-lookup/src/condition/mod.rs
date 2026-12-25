@@ -21,8 +21,8 @@ pub mod version;
 
 pub use version::ComparableVersion;
 
+use mod_api::serde_json::Value;
 use mod_api::{ConditionError, LoadCondition, LoadedMods, Registrar, RegistrationContext};
-use serde_json::Value;
 
 /// `ConditionExistsCondition`: a nested condition must hold.
 pub struct ConditionExistsCondition;
@@ -126,17 +126,17 @@ mod tests {
     #[test]
     fn the_arguments_are_read_from_the_files_json() {
         let condition = no_mods();
-        let args = serde_json::json!({"modid": "biomeswevegone", "version": "2.4.0"});
+        let args = mod_api::serde_json::json!({"modid": "biomeswevegone", "version": "2.4.0"});
         // No such package in a test process, so the answer is Java's "not installed".
         assert_eq!(condition.test(&args, &Conditions), Ok(false));
         assert!(
             condition
-                .test(&serde_json::json!({"version": "1"}), &Conditions)
+                .test(&mod_api::serde_json::json!({"version": "1"}), &Conditions)
                 .is_err()
         );
         assert!(
             condition
-                .test(&serde_json::json!({"modid": "x"}), &Conditions)
+                .test(&mod_api::serde_json::json!({"modid": "x"}), &Conditions)
                 .is_err()
         );
     }
@@ -145,17 +145,17 @@ mod tests {
     fn condition_exists_tests_its_lenient_optional_child() {
         // ConditionExistsCondition.java:15-16,29-32.
         for (args, expected) in [
-            (serde_json::json!({}), false),
+            (mod_api::serde_json::json!({}), false),
             (
-                serde_json::json!({"condition":{"type":"absent:condition"}}),
+                mod_api::serde_json::json!({"condition":{"type":"absent:condition"}}),
                 false,
             ),
             (
-                serde_json::json!({"condition":{"type":"test:disabled"}}),
+                mod_api::serde_json::json!({"condition":{"type":"test:disabled"}}),
                 false,
             ),
             (
-                serde_json::json!({"condition":{"type":"test:enabled"}}),
+                mod_api::serde_json::json!({"condition":{"type":"test:enabled"}}),
                 true,
             ),
         ] {

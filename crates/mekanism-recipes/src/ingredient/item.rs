@@ -19,8 +19,8 @@ use crate::ingredient::InputIngredient;
 use crate::ingredient::selection::{self, IngredientRegistry, Selection};
 use crate::json::{self, RecipeJsonError};
 use crate::stack::ResourceStack;
+use mod_api::serde_json::Value;
 use mod_api::{ItemKey, ItemResource, ItemStack};
-use serde_json::Value;
 
 /// The item registry of one [`RecipeContext`], as an [`IngredientRegistry`].
 pub(super) struct ItemIds<'a>(pub &'a dyn RecipeContext);
@@ -153,7 +153,7 @@ mod tests {
     #[test]
     fn a_sized_item_ingredient_matches_by_item_and_counts() {
         let context = context();
-        let value: Value = serde_json::from_str(CLAY).unwrap();
+        let value: Value = mod_api::serde_json::from_str(CLAY).unwrap();
         let ingredient = ItemStackIngredient::from_json(&context, &value).unwrap();
         assert_eq!(ingredient.count(), 1);
         assert!(ingredient.missing_tags().is_empty());
@@ -185,7 +185,7 @@ mod tests {
         // `#c:raw_materials/osmium`; here the tag holds two items.
         let context = context();
         let value: Value =
-            serde_json::from_str(r##"{"count":8,"ingredient":"#c:ingots/tin"}"##).unwrap();
+            mod_api::serde_json::from_str(r##"{"count":8,"ingredient":"#c:ingots/tin"}"##).unwrap();
         let ingredient = ItemStackIngredient::from_json(&context, &value).unwrap();
         assert_eq!(ingredient.count(), 8);
         assert!(ingredient.test_type(&Some(item("minecraft:stone", 1))));
@@ -201,7 +201,7 @@ mod tests {
         // `injecting` inputs name a tag a data pack could leave undefined.
         let context = context();
         let value: Value =
-            serde_json::from_str(r##"{"count":1,"ingredient":"#c:missing"}"##).unwrap();
+            mod_api::serde_json::from_str(r##"{"count":1,"ingredient":"#c:missing"}"##).unwrap();
         let ingredient = ItemStackIngredient::from_json(&context, &value).unwrap();
         assert!(ingredient.has_no_matching_instances());
         assert_eq!(ingredient.missing_tags(), vec!["#c:missing".to_owned()]);
@@ -212,7 +212,8 @@ mod tests {
     fn a_count_below_one_is_refused() {
         let context = context();
         // `count` is optional and reads as one, as NeoForge's codec defaults it.
-        let value: Value = serde_json::from_str(r##"{"ingredient":"minecraft:stone"}"##).unwrap();
+        let value: Value =
+            mod_api::serde_json::from_str(r##"{"ingredient":"minecraft:stone"}"##).unwrap();
         assert_eq!(
             ItemStackIngredient::from_json(&context, &value)
                 .unwrap()
@@ -229,7 +230,7 @@ mod tests {
             r##"{"count":1,"ingredient":{"type":"neoforge:block_tag","tag":"c:ingots/tin"}}"##,
             r##""not_an_object""##,
         ] {
-            let value: Value = serde_json::from_str(malformed).unwrap();
+            let value: Value = mod_api::serde_json::from_str(malformed).unwrap();
             assert!(
                 ItemStackIngredient::from_json(&context, &value).is_err(),
                 "expected refusal for {malformed}"
@@ -242,7 +243,7 @@ mod tests {
         let context = context();
         let disjoint = ItemStackIngredient::from_json(
             &context,
-            &serde_json::json!({
+            &mod_api::serde_json::json!({
                 "count": 1,
                 "ingredient": {
                     "type": "neoforge:intersection",
@@ -256,7 +257,7 @@ mod tests {
 
         let empty_diff = ItemStackIngredient::from_json(
             &context,
-            &serde_json::json!({
+            &mod_api::serde_json::json!({
                 "count": 1,
                 "ingredient": {
                     "type": "neoforge:difference",

@@ -23,8 +23,8 @@ use crate::mekanism_recipe::{MekanismRecipe, RecipeMeta};
 use crate::rotary::RotaryRecipe;
 use crate::types;
 use mekanism_api::chemical::{ChemicalStack, ChemicalStackTemplate};
+use mod_api::serde_json::Value;
 use mod_api::{FluidStack, RandomSource};
-use serde_json::Value;
 
 /// Fluid to chemical and/or chemical to fluid (`BasicRotaryRecipe`).
 pub struct BasicRotaryRecipe {
@@ -232,7 +232,7 @@ mod tests {
           "fluid_output": {"amount": 1, "id": "mekanism:sulfur_trioxide"}
         }"##;
         let context = context();
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         let recipe = BasicRotaryRecipe::from_json(&context, &value).unwrap();
 
         assert_eq!(recipe.type_id(), types::NAME_ROTARY);
@@ -278,7 +278,7 @@ mod tests {
           "fluid_input": {"amount": 1, "ingredient": "#c:sulfur_trioxide"}
         }"##;
         let context = context();
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         let recipe = BasicRotaryRecipe::from_json(&context, &value).unwrap();
         assert!(recipe.has_fluid_to_chemical());
         assert!(!recipe.has_chemical_to_fluid());
@@ -289,7 +289,7 @@ mod tests {
 
         // A file with neither direction is refused, as Java reports it.
         let json = r##"{"type":"mekanism:rotary","chemical_output":{"amount":1,"id":"mekanism:sulfur_trioxide"}}"##;
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         assert!(BasicRotaryRecipe::from_json(&context, &value).is_err());
     }
 }

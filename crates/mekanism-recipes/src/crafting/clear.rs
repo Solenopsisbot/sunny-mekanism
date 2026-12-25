@@ -40,8 +40,8 @@ impl<T> Sides<T> {
 
 /// All three upstream serializers use a unit map codec. Hold unfamiliar custom data.
 pub(super) fn decode_unit(json: &str) -> Result<(), String> {
-    let fields: serde_json::Map<String, serde_json::Value> =
-        serde_json::from_str(json).map_err(|e| e.to_string())?;
+    let fields: mod_api::serde_json::Map<String, mod_api::serde_json::Value> =
+        mod_api::serde_json::from_str(json).map_err(|e| e.to_string())?;
     if fields.is_empty() {
         Ok(())
     } else {

@@ -843,7 +843,7 @@ fn recipe_experience(host: &dyn Host, id: &str) -> Option<f32> {
             file.experience.or_else(|| {
                 file.json
                     .get("experience")
-                    .and_then(serde_json::Value::as_f64)
+                    .and_then(mod_api::serde_json::Value::as_f64)
                     .map(|value| value as f32)
             })
         })

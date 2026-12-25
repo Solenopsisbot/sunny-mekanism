@@ -1020,18 +1020,21 @@ impl ChemicalStack {
         let obj = value.as_object().ok_or_else(|| {
             ChemicalError::InvalidData("expected ChemicalStack JSON object".into())
         })?;
-        let id_str = obj
-            .get(Self::FIELD_ID)
-            .and_then(Value::as_str)
-            .ok_or_else(|| ChemicalError::InvalidData("missing chemical stack id".into()))?;
+        Self::from_fields(
+            obj.get(Self::FIELD_ID).and_then(Value::as_str),
+            obj.get(Self::FIELD_AMOUNT).and_then(Value::as_i64),
+        )
+    }
+
+    fn from_fields(id: Option<&str>, amount: Option<i64>) -> Result<Self, ChemicalError> {
+        let id_str =
+            id.ok_or_else(|| ChemicalError::InvalidData("missing chemical stack id".into()))?;
         let id = Identifier::parse(id_str)
             .map_err(|_| ChemicalError::InvalidData(format!("invalid chemical id: {id_str}")))?;
         if id.as_str() == ids::EMPTY {
             return Err(ChemicalError::EmptyChemical);
         }
-        let amount = obj
-            .get(Self::FIELD_AMOUNT)
-            .and_then(Value::as_i64)
+        let amount = amount
             .and_then(|v| i32::try_from(v).ok())
             .filter(|&v| v > 0)
             .ok_or_else(|| {
@@ -1158,14 +1161,25 @@ impl ChemicalStackTemplate {
 
     /// Decodes from either `{ "id": "...", "amount": n }` or bare string `"<id>"` (defaulting to
     /// [`BUCKET_VOLUME`] = `1000`, matching `ChemicalStackTemplate.CODEC`).
-    pub fn from_json(value: &Value) -> Result<Self, ChemicalError> {
+    pub fn from_json(value: &mod_api::serde_json::Value) -> Result<Self, ChemicalError> {
+        // Recipes use the SDK's JSON type. Save data uses our own Serde build.
         if let Some(s) = value.as_str() {
-            let id = Identifier::parse(s)
-                .map_err(|_| ChemicalError::InvalidData(format!("invalid chemical id: {s}")))?;
-            return Self::new(id, BUCKET_VOLUME);
+            return Self::from_id(s);
         }
-        let stack = ChemicalStack::from_json(value)?;
+        let obj = value.as_object().ok_or_else(|| {
+            ChemicalError::InvalidData("expected ChemicalStack JSON object".into())
+        })?;
+        let stack = ChemicalStack::from_fields(
+            obj.get(Self::FIELD_ID).and_then(|value| value.as_str()),
+            obj.get(Self::FIELD_AMOUNT).and_then(|value| value.as_i64()),
+        )?;
         Self::from_non_empty_stack(&stack)
+    }
+
+    fn from_id(s: &str) -> Result<Self, ChemicalError> {
+        let id = Identifier::parse(s)
+            .map_err(|_| ChemicalError::InvalidData(format!("invalid chemical id: {s}")))?;
+        Self::new(id, BUCKET_VOLUME)
     }
 
     /// Decodes with a fixed amount from `{ "id": "<chemical>" }` (`fixedAmountCodec`).
@@ -1210,7 +1224,12 @@ impl Serialize for ChemicalStackTemplate {
 impl<'de> Deserialize<'de> for ChemicalStackTemplate {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let value = Value::deserialize(deserializer)?;
-        Self::from_json(&value).map_err(serde::de::Error::custom)
+        match value.as_str() {
+            Some(id) => Self::from_id(id),
+            None => ChemicalStack::from_json(&value)
+                .and_then(|stack| Self::from_non_empty_stack(&stack)),
+        }
+        .map_err(serde::de::Error::custom)
     }
 }
 

@@ -15,7 +15,7 @@
 //! are presentation and live in package B6 (`api/recipes/{book,display}`).
 
 use crate::json::{self, RecipeJsonError};
-use serde_json::{Map, Value};
+use mod_api::serde_json::{Map, Value};
 
 /// `Recipe.CommonInfo`: whether crafting the recipe shows a toast.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -140,7 +140,7 @@ impl RecipeMeta {
         object: &mut Map<String, Value>,
         default_category: &str,
     ) -> Result<(), RecipeJsonError> {
-        let experience = serde_json::Number::from_f64(f64::from(self.experience))
+        let experience = mod_api::serde_json::Number::from_f64(f64::from(self.experience))
             .ok_or_else(|| RecipeJsonError::invalid("experience", "expected a finite number"))?;
         if !self.common.show_notification {
             object.insert("show_notification".to_owned(), Value::Bool(false));
@@ -227,7 +227,7 @@ mod tests {
         let json = r#"{"type":"mekanism:enriching","experience":0.1,
             "input":{"count":1,"ingredient":"minecraft:clay"},
             "output":{"count":4,"id":"minecraft:clay_ball"}}"#;
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         let meta = RecipeMeta::from_json(&value, BookInfo::DEFAULT_CATEGORY).unwrap();
         assert_eq!(
             meta,
@@ -246,7 +246,7 @@ mod tests {
         // `datagen/…/recipe/sawing/barrel.json` carries a group, and a pack may name a category.
         let json = r#"{"type":"mekanism:sawing","experience":0.1,
             "group":"mekanism:planks_only","category":"building","show_notification":false}"#;
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         let meta = RecipeMeta::from_json(&value, BookInfo::DEFAULT_CATEGORY).unwrap();
         assert_eq!(meta.book, BookInfo::new("building", "mekanism:planks_only"));
         assert!(!meta.common.show_notification);
@@ -280,7 +280,7 @@ mod tests {
         assert!(RecipeMeta::new(CommonInfo::default(), BookInfo::default(), 0.0).is_ok());
 
         let json = r#"{"experience":-1.0}"#;
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         assert!(RecipeMeta::from_json(&value, BookInfo::DEFAULT_CATEGORY).is_err());
     }
 }

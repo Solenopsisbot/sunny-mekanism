@@ -13,8 +13,8 @@
 use crate::context::RecipeContext;
 use crate::json::{self, RecipeJsonError};
 use crate::single_input::ItemInputRecipe;
+use mod_api::serde_json::Value;
 use mod_api::{FluidStack, ItemStack};
-use serde_json::Value;
 
 /// A fluid output with an optional item output
 /// (`ItemStackToFluidOptionalItemRecipe.FluidOptionalItemOutput`).

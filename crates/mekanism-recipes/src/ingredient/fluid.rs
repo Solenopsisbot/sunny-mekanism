@@ -18,8 +18,8 @@ use crate::ingredient::InputIngredient;
 use crate::ingredient::selection::Selection;
 use crate::json::RecipeJsonError;
 use crate::stack::ResourceStack;
+use mod_api::serde_json::Value;
 use mod_api::{FluidKey, FluidResource, FluidStack};
-use serde_json::Value;
 
 /// `FluidType.BUCKET_VOLUME`: the amount `SizedFluidIngredient`'s `amount` defaults to.
 pub const BUCKET_VOLUME: i32 = 1000;
@@ -153,7 +153,8 @@ mod tests {
         // `processing/osmium/slurry/clean.json`'s `fluid_input`.
         let context = context();
         let value: Value =
-            serde_json::from_str(r##"{"amount":5,"ingredient":"#minecraft:water"}"##).unwrap();
+            mod_api::serde_json::from_str(r##"{"amount":5,"ingredient":"#minecraft:water"}"##)
+                .unwrap();
         let ingredient = FluidStackIngredient::from_json(&context, &value).unwrap();
         assert_eq!(ingredient.amount(), 5);
 
@@ -181,7 +182,7 @@ mod tests {
         // datagen/generated/mekanism/data/mekanism/recipe/separator/water.json:4-7.
         let context =
             TestContext::new().fluids_in("minecraft:water", ["minecraft:water", "mekanism:brine"]);
-        let value = serde_json::json!({"amount": 2, "ingredient": "#minecraft:water"});
+        let value = mod_api::serde_json::json!({"amount": 2, "ingredient": "#minecraft:water"});
         let ingredient = FluidStackIngredient::from_json(&context, &value).unwrap();
         for member in ["minecraft:water", "mekanism:brine"] {
             assert!(ingredient.test(&Some(fluid(member, 2))));
@@ -198,7 +199,7 @@ mod tests {
     fn a_fluid_shape_reads_like_an_item_one() {
         // A `neoforge:compound` over a tag and a fluid.
         let context = context();
-        let value: Value = serde_json::from_str(
+        let value: Value = mod_api::serde_json::from_str(
             r##"{"amount":1,"ingredient":{"type":"neoforge:compound","ingredients":["#minecraft:water","mekanism:brine"]}}"##,
         )
         .unwrap();
@@ -211,7 +212,8 @@ mod tests {
     #[test]
     fn the_amount_defaults_to_a_bucket_and_is_required_positive() {
         let context = context();
-        let value: Value = serde_json::from_str(r##"{"ingredient":"#minecraft:water"}"##).unwrap();
+        let value: Value =
+            mod_api::serde_json::from_str(r##"{"ingredient":"#minecraft:water"}"##).unwrap();
         assert_eq!(
             FluidStackIngredient::from_json(&context, &value)
                 .unwrap()
@@ -227,7 +229,7 @@ mod tests {
             r##"{"amount":1,"ingredient":{"type":"neoforge:compound","ingredients":[]}}"##,
             r##""not_an_object""##,
         ] {
-            let value: Value = serde_json::from_str(malformed).unwrap();
+            let value: Value = mod_api::serde_json::from_str(malformed).unwrap();
             assert!(
                 FluidStackIngredient::from_json(&context, &value).is_err(),
                 "expected refusal for {malformed}"

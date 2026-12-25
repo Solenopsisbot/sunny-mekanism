@@ -52,8 +52,8 @@ use mekanism_recipes::{
     ingredient::selection::Selection, types,
 };
 use mod_api::prelude::RecipesHost;
+use mod_api::serde_json::Value;
 use mod_api::{Host, Recipe, ReloadContext, TagsUpdateCause};
-use serde_json::Value;
 use std::sync::{
     Arc, RwLock,
     atomic::{AtomicU64, Ordering},
@@ -783,11 +783,11 @@ mod tests {
     use super::*;
     use crate::test_support::TestContext;
     use mod_api::prelude::{BlockStatesHost, KeysHost, RecipesHost, TagsHost};
+    use mod_api::serde_json::json;
     use mod_api::{
         FluidKey, Identifier, Ingredient, IngredientKeysError, ItemKey, ItemStack, TagKey,
         TagMembers, Tags,
     };
-    use serde_json::json;
 
     /// A load's recipe files, per type, as the host would list them.
     struct Files(Vec<(&'static str, &'static str, Value)>);
@@ -903,7 +903,7 @@ mod tests {
         let mut file = Recipe::new(
             id,
             VANILLA_SMELTING,
-            Arc::new(serde_json::json!({"category": category})),
+            Arc::new(mod_api::serde_json::json!({"category": category})),
         );
         file.ingredients
             .push(mod_api::Ingredient::of(vec![input.to_owned()]));
@@ -983,8 +983,8 @@ mod tests {
         }
 
         fn recipe_result(&self, json: &str) -> Result<Option<ItemStack>, mod_api::RecipeJsonError> {
-            let value: Value =
-                serde_json::from_str(json).map_err(|_| mod_api::RecipeJsonError::InvalidJson)?;
+            let value: Value = mod_api::serde_json::from_str(json)
+                .map_err(|_| mod_api::RecipeJsonError::InvalidJson)?;
             let Some(id) = value.get("id").and_then(Value::as_str) else {
                 return Ok(None);
             };

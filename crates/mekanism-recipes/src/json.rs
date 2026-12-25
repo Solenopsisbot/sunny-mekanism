@@ -9,7 +9,7 @@
 //! `RecipeSerializer::decode` turns into its `String` refusal (the file is skipped, the load goes
 //! on: `docs/modding/src/how-to/items/reload-stable-recipes.md`).
 
-use serde_json::{Map, Value};
+use mod_api::serde_json::{Map, Value};
 use std::fmt;
 
 /// Why a recipe's JSON could not be read.
@@ -239,7 +239,7 @@ mod tests {
     use super::*;
 
     fn object_of(text: &str) -> Map<String, Value> {
-        serde_json::from_str::<Value>(text)
+        mod_api::serde_json::from_str::<Value>(text)
             .unwrap()
             .as_object()
             .unwrap()

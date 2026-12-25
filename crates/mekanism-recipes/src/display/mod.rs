@@ -578,7 +578,7 @@ mod tests {
     use crate::ingredient::{InputIngredient, ItemStackIngredient};
     use crate::test_support::TestContext;
     use mod_api::RecipeLayout;
-    use serde_json::json;
+    use mod_api::serde_json::json;
 
     fn stone_ingredient(count: i32) -> ItemStackIngredient {
         ItemStackIngredient::from_json(

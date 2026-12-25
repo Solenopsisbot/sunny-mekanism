@@ -29,7 +29,7 @@ Both `/mek radiation add <magnitude>` and `/mek radiation get` default to the co
 
 ## Upstream Sunrise Status
 
-This branch targets the [Sunrise development integration](https://github.com/Solenopsisbot/sunrise/commit/dba4067fc1b5eb747883897433668b8b28e8e5dc) for Minecraft 26.3. All four native manifests pin the same build. The source workspace includes the four modules and can run them together. The unsigned development archives still need SDK packaging work before a launcher release.
+This branch targets the [Sunrise development integration](https://github.com/Solenopsisbot/sunrise/commit/dba4067fc1b5eb747883897433668b8b28e8e5dc) for Minecraft 26.3. All four native manifests pin the same build. The source workspace includes the four modules and can run them together. The development archives can link together against a local prebuilt SDK. A launcher release still needs usage metadata and release attestations.
 
 See [the integration notes and remaining gaps](docs/boundaries.md) for the upstream changes and what has been verified in a live game.
 
@@ -89,6 +89,15 @@ python3 -m unittest -v tools/test_package_smod.py
 ```
 
 Use `--sdk-modules` for a joint build. Core owns the shared helper modules and each addon declares an exact dependency on that core version. Without this flag, the archives preserve separate helper crates for source inspection. Their local package names overlap in the SDK workspace.
+
+To test the local archives with a prebuilt SDK, select the Rust toolchain used by the SDK and use the matching Sunrise mod tool. Only run this on archives you trust. The command compiles native code and its registry dependencies.
+
+```sh
+python3 tools/check_sdk.py --trust-native-code --archives target/smod \
+  --prebuilt /path/to/prebuilt --tool /path/to/cargo-sunrise-mod
+```
+
+The command checks the module IDs and build pins, then runs Sunrise's `native-layout` and `native-build` commands. Each run writes its own directory under `target/sdk-check`. The final event in `native-build.jsonl` lists the linked libraries and load order.
 
 Signed release `.smod` packages published with GitHub Actions attestations (`.sigstore.json`) can additionally be verified with `cargo sunrise-mod check <file.smod>`.
 

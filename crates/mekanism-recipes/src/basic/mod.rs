@@ -46,7 +46,7 @@
 
 use crate::json::RecipeJsonError;
 use crate::mekanism_recipe::RecipeMeta;
-use serde_json::Map;
+use mod_api::serde_json::Map;
 
 pub mod chemical_chemical_to_chemical;
 pub mod chemical_to_chemical;
@@ -101,8 +101,8 @@ pub trait RecipeKind: Send + Sync + 'static {
 
 /// The recipe file as an object, with its metadata read.
 pub(crate) fn file(
-    value: &serde_json::Value,
-) -> Result<(&Map<String, serde_json::Value>, RecipeMeta), RecipeJsonError> {
+    value: &mod_api::serde_json::Value,
+) -> Result<(&Map<String, mod_api::serde_json::Value>, RecipeMeta), RecipeJsonError> {
     let object = crate::json::object(value)?;
     // Every Mekanism recipe type's `BookInfo.mapCodec` defaults its category to `misc`.
     let meta = RecipeMeta::from_json(value, crate::mekanism_recipe::BookInfo::DEFAULT_CATEGORY)?;

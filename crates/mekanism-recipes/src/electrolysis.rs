@@ -16,7 +16,7 @@
 use crate::json::{self, RecipeJsonError};
 use crate::single_input::FluidInputRecipe;
 use mekanism_api::chemical::{ChemicalResource, ChemicalStackTemplate};
-use serde_json::Value;
+use mod_api::serde_json::Value;
 
 /// The separator's two chemical outputs (`ElectrolysisRecipe.ElectrolysisRecipeOutput`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -79,7 +79,7 @@ mod tests {
         // `datagen/generated/mekanism/data/mekanism/recipe/separator/water.json`'s `output`.
         let json = r#"{"left":{"amount":2,"id":"mekanism:hydrogen"},
                        "right":{"amount":1,"id":"mekanism:oxygen"}}"#;
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         let output = ElectrolysisRecipeOutput::from_json(&value).unwrap();
 
         let hydrogen = ChemicalResource::parse("mekanism:hydrogen").unwrap();
@@ -92,7 +92,7 @@ mod tests {
         assert_eq!(
             output.left,
             ChemicalStackTemplate::from_json(
-                &serde_json::json!({"id": "mekanism:hydrogen", "amount": 2})
+                &mod_api::serde_json::json!({"id": "mekanism:hydrogen", "amount": 2})
             )
             .unwrap()
         );
@@ -100,7 +100,8 @@ mod tests {
 
         // Both halves are required: the codec is `fieldOf` on each.
         let half =
-            serde_json::from_str(r#"{"left":{"amount":2,"id":"mekanism:hydrogen"}}"#).unwrap();
+            mod_api::serde_json::from_str(r#"{"left":{"amount":2,"id":"mekanism:hydrogen"}}"#)
+                .unwrap();
         assert!(ElectrolysisRecipeOutput::from_json(&half).is_err());
     }
 }

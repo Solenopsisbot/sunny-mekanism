@@ -21,8 +21,8 @@ use crate::json::{self, RecipeJsonError};
 use crate::mekanism_recipe::{MekanismRecipe, RecipeMeta};
 use crate::single_input::{ItemInputRecipe, SingleInputRecipe};
 use crate::types;
+use mod_api::serde_json::Value;
 use mod_api::{ItemStack, RandomSource};
-use serde_json::Value;
 
 /// One item in, one fluid and an optional item out (`BasicItemStackToFluidOptionalItemRecipe`).
 pub struct BasicLiquificationRecipe {
@@ -108,7 +108,7 @@ mod tests {
     #[test]
     fn a_liquification_recipe_reads_its_fluid_output() {
         let context = TestContext::new();
-        let value: Value = serde_json::from_str(BREAD).unwrap();
+        let value: Value = mod_api::serde_json::from_str(BREAD).unwrap();
         let recipe = BasicLiquificationRecipe::from_json(&context, &value).unwrap();
 
         assert_eq!(recipe.type_id(), types::NAME_LIQUIFICATION);
@@ -127,7 +127,7 @@ mod tests {
           "input": {"count": 1, "ingredient": "minecraft:bread"},
           "output": {}
         }"##;
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         assert!(BasicLiquificationRecipe::from_json(&context, &value).is_err());
     }
 }

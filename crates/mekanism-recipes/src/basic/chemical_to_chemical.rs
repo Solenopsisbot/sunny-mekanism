@@ -20,7 +20,7 @@ use crate::single_input::{ChemicalInputRecipe, SingleInputRecipe};
 use crate::types;
 use mekanism_api::chemical::{ChemicalStack, ChemicalStackTemplate};
 use mod_api::RandomSource;
-use serde_json::Value;
+use mod_api::serde_json::Value;
 use std::marker::PhantomData;
 
 /// One chemical in, one chemical out (`BasicChemicalToChemicalRecipe`).
@@ -127,7 +127,7 @@ mod tests {
           "output": {"amount": 1, "id": "mekanism:polonium"}
         }"##;
         let context = TestContext::new();
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         let recipe = BasicActivatingRecipe::from_json(&context, &value).unwrap();
 
         assert_eq!(recipe.type_id(), types::NAME_ACTIVATING);
@@ -152,7 +152,7 @@ mod tests {
           "output": {"amount": 1, "id": "mekanism:plutonium"}
         }"##;
         let context = TestContext::new();
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         let recipe = BasicCentrifugingRecipe::from_json(&context, &value).unwrap();
         assert_eq!(recipe.type_id(), types::NAME_CENTRIFUGING);
         assert_eq!(

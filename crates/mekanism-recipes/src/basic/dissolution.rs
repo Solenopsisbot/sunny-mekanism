@@ -20,8 +20,8 @@ use crate::mekanism_recipe::{MekanismRecipe, RecipeMeta};
 use crate::two_input::TwoInputMekRecipe;
 use crate::types;
 use mekanism_api::chemical::{ChemicalStack, ChemicalStackTemplate};
+use mod_api::serde_json::Value;
 use mod_api::{ItemStack, RandomSource};
-use serde_json::Value;
 
 /// An item and a chemical in, one chemical out (`BasicChemicalDissolutionRecipe`).
 pub struct BasicChemicalDissolutionRecipe {
@@ -158,7 +158,7 @@ mod tests {
             "c:raw_materials/osmium",
             ["mekanism:raw_osmium", "mekanism:osmium_ore"],
         );
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         let recipe = BasicChemicalDissolutionRecipe::from_json(&context, &value).unwrap();
 
         assert_eq!(recipe.type_id(), types::NAME_DISSOLUTION);

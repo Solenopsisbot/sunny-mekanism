@@ -22,7 +22,7 @@ use mekanism_recipes::context::RecipeContext;
 use mekanism_recipes::json::RecipeJsonError;
 use mekanism_recipes::pressurized_reaction::PressurizedReactionRecipe;
 use mekanism_recipes::{SingleInputRecipe, TwoInputMekRecipe};
-use serde_json::Value;
+use mod_api::serde_json::Value;
 use std::sync::Arc;
 
 /// Parses every JSON text with `parse`, in order.
@@ -33,7 +33,8 @@ fn parse_all<R>(
 ) -> Vec<Arc<R>> {
     json.iter()
         .map(|text| {
-            let value: Value = serde_json::from_str(text).expect("the test's JSON is valid");
+            let value: Value =
+                mod_api::serde_json::from_str(text).expect("the test's JSON is valid");
             Arc::new(parse(context, &value).expect("the test's recipe parses"))
         })
         .collect()

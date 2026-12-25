@@ -27,7 +27,7 @@ use crate::ingredient::selection::{self, IngredientRegistry, Selection};
 use crate::json::{self, RecipeJsonError};
 use crate::stack::ResourceStack;
 use mekanism_api::chemical::{ChemicalResource, ChemicalStack, SizedChemicalInstance};
-use serde_json::Value;
+use mod_api::serde_json::Value;
 
 /// The chemical registry of one [`RecipeContext`], as an [`IngredientRegistry`].
 pub(super) struct ChemicalIds<'a>(pub &'a dyn RecipeContext);
@@ -163,7 +163,8 @@ mod tests {
         // `processing/uranium/sulfuric_acid.json`'s `left_input`.
         let context = context();
         let value: Value =
-            serde_json::from_str(r##"{"amount":1,"ingredient":"mekanism:hydrogen"}"##).unwrap();
+            mod_api::serde_json::from_str(r##"{"amount":1,"ingredient":"mekanism:hydrogen"}"##)
+                .unwrap();
         let ingredient = ChemicalStackIngredient::from_json(&context, &value).unwrap();
         assert_eq!(ingredient.amount(), 1);
         assert!(!ingredient.has_no_matching_instances());
@@ -195,7 +196,7 @@ mod tests {
     fn a_compound_tag_shape_matches_any_of_its_children() {
         // A `mekanism:compound` over a tag and an id, as a pack may write one.
         let context = context();
-        let value: Value = serde_json::from_str(
+        let value: Value = mod_api::serde_json::from_str(
             r##"{"amount":250,"ingredient":{"type":"mekanism:compound",
                 "children":["#mekanism:water_vapor","mekanism:oxygen"]}}"##,
         )
@@ -215,7 +216,8 @@ mod tests {
         // chemical tag table reports it missing, as Java logs an empty tag.
         let context = TestContext::new();
         let value: Value =
-            serde_json::from_str(r##"{"amount":1,"ingredient":"#mekanism:water_vapor"}"##).unwrap();
+            mod_api::serde_json::from_str(r##"{"amount":1,"ingredient":"#mekanism:water_vapor"}"##)
+                .unwrap();
         let ingredient = ChemicalStackIngredient::from_json(&context, &value).unwrap();
         assert!(ingredient.has_no_matching_instances());
         assert_eq!(
@@ -227,15 +229,18 @@ mod tests {
     #[test]
     fn both_fields_are_required_and_the_amount_is_positive() {
         let context = context();
-        let value: Value = serde_json::from_str(r##"{"ingredient":"mekanism:hydrogen"}"##).unwrap();
+        let value: Value =
+            mod_api::serde_json::from_str(r##"{"ingredient":"mekanism:hydrogen"}"##).unwrap();
         assert!(ChemicalStackIngredient::from_json(&context, &value).is_err());
         let value: Value =
-            serde_json::from_str(r##"{"amount":0,"ingredient":"mekanism:hydrogen"}"##).unwrap();
+            mod_api::serde_json::from_str(r##"{"amount":0,"ingredient":"mekanism:hydrogen"}"##)
+                .unwrap();
         assert!(ChemicalStackIngredient::from_json(&context, &value).is_err());
         let value: Value =
-            serde_json::from_str(r##"{"amount":-5,"ingredient":"mekanism:hydrogen"}"##).unwrap();
+            mod_api::serde_json::from_str(r##"{"amount":-5,"ingredient":"mekanism:hydrogen"}"##)
+                .unwrap();
         assert!(ChemicalStackIngredient::from_json(&context, &value).is_err());
-        let value: Value = serde_json::from_str(r##"{"amount":1}"##).unwrap();
+        let value: Value = mod_api::serde_json::from_str(r##"{"amount":1}"##).unwrap();
         assert!(ChemicalStackIngredient::from_json(&context, &value).is_err());
         // `SimpleChemicalIngredient.java:38-45,57-61`: empty chemical, empty list, and map syntax are refused.
         for malformed in [
@@ -248,7 +253,7 @@ mod tests {
             r##"{"amount":1,"ingredient":{"type":"mekanism:intersection","children":[]}}"##,
             r##"{"amount":1,"ingredient":{"type":"mekanism:custom_display","base":"mekanism:hydrogen"}}"##,
         ] {
-            let value: Value = serde_json::from_str(malformed).unwrap();
+            let value: Value = mod_api::serde_json::from_str(malformed).unwrap();
             assert!(
                 ChemicalStackIngredient::from_json(&context, &value).is_err(),
                 "expected refusal for {malformed}"
@@ -289,7 +294,7 @@ mod tests {
         let universe = [h.clone(), o.clone(), cl.clone()];
 
         let parse_chem = |ingredient_json: &str| {
-            let value: Value = serde_json::from_str(&format!(
+            let value: Value = mod_api::serde_json::from_str(&format!(
                 r##"{{"amount":10,"ingredient":{ingredient_json}}}"##
             ))
             .unwrap();

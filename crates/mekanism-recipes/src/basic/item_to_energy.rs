@@ -18,8 +18,8 @@ use crate::json::{self, RecipeJsonError};
 use crate::mekanism_recipe::{MekanismRecipe, RecipeMeta};
 use crate::single_input::{ItemInputRecipe, SingleInputRecipe};
 use crate::types;
+use mod_api::serde_json::Value;
 use mod_api::{ItemStack, RandomSource};
-use serde_json::Value;
 
 /// One item in, energy out (`BasicItemStackToEnergyRecipe`).
 pub struct BasicItemStackToEnergyRecipe {
@@ -112,7 +112,7 @@ mod tests {
         }"##;
         let context =
             TestContext::new().items_in("c:storage_blocks/redstone", ["minecraft:redstone_block"]);
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         let recipe = BasicItemStackToEnergyRecipe::from_json(&context, &value).unwrap();
 
         assert_eq!(recipe.type_id(), types::NAME_ENERGY_CONVERSION);
@@ -135,7 +135,7 @@ mod tests {
                      "input":{{"count":1,"ingredient":"#c:storage_blocks/redstone"}},
                      "output":{output}}}"##
             );
-            let value: Value = serde_json::from_str(&json).unwrap();
+            let value: Value = mod_api::serde_json::from_str(&json).unwrap();
             assert!(
                 BasicItemStackToEnergyRecipe::from_json(&context, &value).is_err(),
                 "output {output}"
@@ -143,7 +143,7 @@ mod tests {
         }
         let json = r##"{"type":"mekanism:energy_conversion",
                      "input":{"count":1,"ingredient":"#c:storage_blocks/redstone"}}"##;
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         assert!(BasicItemStackToEnergyRecipe::from_json(&context, &value).is_err());
     }
 }

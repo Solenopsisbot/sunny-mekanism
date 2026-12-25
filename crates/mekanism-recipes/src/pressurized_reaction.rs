@@ -19,8 +19,8 @@ use crate::ingredient::InputIngredient;
 use crate::json::{self, RecipeJsonError};
 use crate::mekanism_recipe::MekanismRecipe;
 use mekanism_api::chemical::{ChemicalStack, ChemicalStackTemplate};
+use mod_api::serde_json::Value;
 use mod_api::{FluidStack, ItemStack, RandomSource};
-use serde_json::Value;
 
 /// What one operation produces (`PressurizedReactionRecipe.PressurizedReactionRecipeOutput`).
 ///
@@ -132,7 +132,7 @@ mod tests {
 
     #[test]
     fn at_least_one_output_part_is_required() {
-        let chemical = ChemicalStackTemplate::from_json(&serde_json::json!({
+        let chemical = ChemicalStackTemplate::from_json(&mod_api::serde_json::json!({
             "id": "mekanism:hydrogen", "amount": 1
         }))
         .unwrap();
@@ -152,13 +152,14 @@ mod tests {
         let context = crate::test_support::TestContext::new();
         // `reaction/substrate/water_hydrogen.json`'s output: a chemical, no item.
         let value: Value =
-            serde_json::from_str(r#"{"chemical":{"amount":1,"id":"mekanism:hydrogen"}}"#).unwrap();
+            mod_api::serde_json::from_str(r#"{"chemical":{"amount":1,"id":"mekanism:hydrogen"}}"#)
+                .unwrap();
         let output = PressurizedReactionRecipeOutput::from_json(&value, &context).unwrap();
         assert!(output.item.is_none());
         assert_eq!(
             output.chemical,
             Some(
-                ChemicalStackTemplate::from_json(&serde_json::json!({
+                ChemicalStackTemplate::from_json(&mod_api::serde_json::json!({
                     "id": "mekanism:hydrogen", "amount": 1
                 }))
                 .unwrap()
@@ -166,7 +167,7 @@ mod tests {
         );
 
         // An empty output object is refused by the same rule as `new`.
-        let value: Value = serde_json::from_str("{}").unwrap();
+        let value: Value = mod_api::serde_json::from_str("{}").unwrap();
         assert!(PressurizedReactionRecipeOutput::from_json(&value, &context).is_err());
     }
 }

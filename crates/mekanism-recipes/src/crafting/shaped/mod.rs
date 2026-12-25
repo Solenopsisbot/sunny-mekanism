@@ -1,11 +1,11 @@
 // Ported from Mekanism (https://github.com/mekanism/Mekanism), MIT, Copyright (c) 2017-2025 Aidan C. Brady.
 
 use crate::crafting::upgrade::{Generation, TransferError, TransferRules, transfer};
+use mod_api::serde_json::Value;
 use mod_api::{
     CraftingGrid, CraftingRecipeKind, Identifier, ItemIdLookup, ItemKey, ItemStack, LoopContext,
     LoopSide, Registrar, ReloadContext, TagsUpdateCause,
 };
-use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
@@ -120,7 +120,7 @@ impl CraftingRecipeKind for MekData {
     type Value = ShapedRecipe;
 
     fn decode(&self, json: &str) -> Result<ShapedRecipe, String> {
-        let doc: Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        let doc: Value = mod_api::serde_json::from_str(json).map_err(|e| e.to_string())?;
         let mut rows: Vec<Vec<char>> = doc["pattern"]
             .as_array()
             .ok_or("missing pattern")?

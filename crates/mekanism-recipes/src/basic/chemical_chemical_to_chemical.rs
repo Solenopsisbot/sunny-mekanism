@@ -25,7 +25,7 @@ use crate::two_input::{SimpleTwoInputRecipe, TwoInputMekRecipe};
 use crate::types;
 use mekanism_api::chemical::{ChemicalStack, ChemicalStackTemplate};
 use mod_api::RandomSource;
-use serde_json::Value;
+use mod_api::serde_json::Value;
 use std::marker::PhantomData;
 
 /// Two chemicals in, one chemical out (`BasicChemicalChemicalToChemicalRecipe`).
@@ -171,7 +171,7 @@ mod tests {
           "right_input": {"amount": 1, "ingredient": "mekanism:white"}
         }"##;
         let context = TestContext::new();
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         let recipe = BasicPigmentMixingRecipe::from_json(&context, &value).unwrap();
 
         assert_eq!(recipe.type_id(), types::NAME_PIGMENT_MIXING);
@@ -203,7 +203,7 @@ mod tests {
           "right_input": {"amount": 1, "ingredient": "mekanism:uranium_oxide"}
         }"##;
         let context = TestContext::new();
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         let recipe = BasicChemicalInfuserRecipe::from_json(&context, &value).unwrap();
         assert_eq!(recipe.type_id(), types::NAME_CHEMICAL_INFUSING);
         assert!(recipe.test(

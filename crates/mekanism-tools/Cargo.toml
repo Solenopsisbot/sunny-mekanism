@@ -12,6 +12,7 @@ path = "src/lib.rs"
 
 [dependencies]
 log = "0.4"
+serde_json = "1"
 sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api" }
 mekanism-api = { path = "../mekanism-api" }
 mekanism-components = { path = "../mekanism-components" }

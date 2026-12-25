@@ -14,6 +14,7 @@ TOOLS_DIR = Path(__file__).resolve().parent
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
+import check_sdk  # noqa: E402
 import package_smod  # noqa: E402
 
 
@@ -192,6 +193,13 @@ class PackageSmodTests(unittest.TestCase):
                             module = name.split("/")[1]
                             self.assertNotIn(module, owners)
                             owners[module] = mod_id
+            with self.assertRaisesRegex(ValueError, "Sunrise build"):
+                check_sdk.unpack(out, out / "wrong", "b" * 40)
+            check_sdk.unpack(out, out / "mods", "a" * 40)
+            self.assertEqual(
+                {p.parent.name for p in (out / "mods").glob("*/sunrise-mod.toml")},
+                set(package_smod.MODULES),
+            )
             self.assertEqual(owners["mekanism_api"], "mekanism")
             self.assertEqual(owners["mekanism_generators"], "mekanismgenerators")
             self.assertEqual(owners["mekanism_tools"], "mekanismtools")

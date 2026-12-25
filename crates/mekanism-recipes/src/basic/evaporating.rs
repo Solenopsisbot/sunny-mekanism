@@ -17,8 +17,8 @@ use crate::json::{self, RecipeJsonError};
 use crate::mekanism_recipe::{MekanismRecipe, RecipeMeta};
 use crate::single_input::{FluidInputRecipe, SingleInputRecipe};
 use crate::types;
+use mod_api::serde_json::Value;
 use mod_api::{FluidStack, RandomSource};
-use serde_json::Value;
 
 /// One fluid in, one fluid out (`BasicFluidToFluidRecipe`).
 pub struct BasicEvaporatingRecipe {
@@ -99,7 +99,7 @@ mod tests {
         }"##;
         let context =
             TestContext::new().fluids_in("c:brine", ["mekanism:brine", "mekanism:lithium"]);
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         let recipe = BasicEvaporatingRecipe::from_json(&context, &value).unwrap();
 
         assert_eq!(recipe.type_id(), types::NAME_EVAPORATING);

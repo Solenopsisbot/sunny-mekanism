@@ -27,7 +27,7 @@
 //! ([`docs/gaps/port-b5b.md`]).
 
 use crate::json::{self, RecipeJsonError};
-use serde_json::Value;
+use mod_api::serde_json::Value;
 
 /// The resources an ingredient accepts, in the shape its JSON named them.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -206,7 +206,7 @@ pub fn parse<R: IngredientRegistry>(
 /// One of NeoForge's shape objects, which names its kind and keeps its children under the field
 /// its codec uses.
 fn parse_shape<R: IngredientRegistry>(
-    object: &serde_json::Map<String, Value>,
+    object: &mod_api::serde_json::Map<String, Value>,
     kind: &str,
     field: &'static str,
     registry: &R,
@@ -278,7 +278,7 @@ fn parse_shape<R: IngredientRegistry>(
 /// The children of a shape, under the first of `names` the object carries (Java's codecs alias
 /// two spellings for the compound and intersection kinds).
 fn children<R: IngredientRegistry>(
-    object: &serde_json::Map<String, Value>,
+    object: &mod_api::serde_json::Map<String, Value>,
     names: &[&'static str],
     kind: &str,
     field: &'static str,
@@ -314,7 +314,7 @@ fn children<R: IngredientRegistry>(
 /// Matches `DifferenceChemicalIngredient.java:62-64`: only `base` reports missing tags, so
 /// subtracting an absent optional tag does not mark the ingredient as having missing tags.
 fn difference<R: IngredientRegistry>(
-    object: &serde_json::Map<String, Value>,
+    object: &mod_api::serde_json::Map<String, Value>,
     field: &'static str,
     registry: &R,
     missing: &mut Vec<String>,
@@ -361,7 +361,7 @@ mod tests {
     }
 
     fn read(json: &str) -> Result<Selection<&'static str>, RecipeJsonError> {
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         let mut missing = Vec::new();
         parse(&value, "input", &Ids, &mut missing)
     }
@@ -430,21 +430,21 @@ mod tests {
 
     #[test]
     fn an_unbound_or_empty_tag_is_named_and_accepts_nothing() {
-        let value: Value = serde_json::from_str(r##""#test:nope""##).unwrap();
+        let value: Value = mod_api::serde_json::from_str(r##""#test:nope""##).unwrap();
         let mut missing = Vec::new();
         let selection = parse(&value, "input", &Ids, &mut missing).unwrap();
         assert_eq!(missing, vec!["#test:nope".to_owned()]);
         assert!(selection.accepts_nothing());
         assert!(!selection.contains(&"a"));
 
-        let value: Value = serde_json::from_str(r##""#test:empty""##).unwrap();
+        let value: Value = mod_api::serde_json::from_str(r##""#test:empty""##).unwrap();
         let mut missing = Vec::new();
         let selection = parse(&value, "input", &Ids, &mut missing).unwrap();
         assert_eq!(missing, vec!["#test:empty".to_owned()]);
         assert!(selection.accepts_nothing());
 
         // `#test:some` resolves, so it is not reported.
-        let value: Value = serde_json::from_str(r##""#test:some""##).unwrap();
+        let value: Value = mod_api::serde_json::from_str(r##""#test:some""##).unwrap();
         let mut missing = Vec::new();
         let selection = parse(&value, "input", &Ids, &mut missing).unwrap();
         assert!(missing.is_empty());

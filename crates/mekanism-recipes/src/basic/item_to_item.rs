@@ -18,8 +18,8 @@ use crate::json::{self, RecipeJsonError};
 use crate::mekanism_recipe::{MekanismRecipe, RecipeMeta};
 use crate::single_input::{ItemInputRecipe, SingleInputRecipe};
 use crate::types;
+use mod_api::serde_json::Value;
 use mod_api::{ItemStack, RandomSource};
-use serde_json::Value;
 use std::marker::PhantomData;
 
 /// One item in, one item out (`BasicItemStackToItemStackRecipe`).
@@ -139,7 +139,7 @@ mod tests {
           }
         }"##;
         let context = TestContext::new();
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         let recipe = BasicEnrichingRecipe::from_json(&context, &value).unwrap();
 
         assert_eq!(recipe.type_id(), types::NAME_ENRICHING);
@@ -169,7 +169,7 @@ mod tests {
           "output": {"count": 9, "id": "minecraft:disc_fragment_5"}
         }"##;
         let context = TestContext::new();
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         let crushing = BasicCrushingRecipe::from_json(&context, &value).unwrap();
         assert_eq!(crushing.type_id(), types::NAME_CRUSHING);
         assert_eq!(crushing.category(), "misc");

@@ -21,7 +21,6 @@ mekanism-radiation = { path = "../mekanism-radiation" }
 mekanism-util = { path = "../mekanism-util" }
 mekanism-worldgen = { path = "../mekanism-worldgen" }
 log = "0.4"
-serde_json = "1"
 
 [dev-dependencies]
 sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api", features = ["testing"] }

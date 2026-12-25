@@ -542,7 +542,6 @@ dependencies = [
  "mekanism-radiation",
  "mekanism-util",
  "mekanism-worldgen",
- "serde_json",
  "sunrise-mod-api",
 ]
 
@@ -834,7 +833,6 @@ dependencies = [
  "mekanism-registration",
  "mekanism-security",
  "mekanism-util",
- "serde_json",
  "sunrise-mod-api",
 ]
 
@@ -1010,7 +1008,6 @@ dependencies = [
  "log",
  "mekanism-api",
  "mekanism-recipes",
- "serde_json",
  "sunrise-mod-api",
 ]
 
@@ -1040,7 +1037,6 @@ dependencies = [
  "mekanism-api",
  "mekanism-components",
  "mekanism-config",
- "serde_json",
  "sunrise-mod-api",
 ]
 
@@ -1197,6 +1193,7 @@ dependencies = [
  "mekanism-config",
  "mekanism-tools-gear",
  "mekanism-util",
+ "serde_json",
  "sunrise-mod-api",
 ]
 

@@ -9,9 +9,9 @@
 use mekanism_api::chemical::{ChemicalResource, ChemicalStack};
 use mekanism_recipes::context::{ChemicalTagTable, RecipeContext, namespaced};
 use mekanism_recipes::json::RecipeJsonError;
+use mod_api::serde_json::Value;
 use mod_api::testing::FakeHost;
 use mod_api::{FluidKey, FluidStack, Identifier, ItemKey, ItemStack, TagKey};
-use serde_json::Value;
 use std::collections::HashMap;
 
 /// Every item this crate's tests name. The fake table is a load's own and its first resolution

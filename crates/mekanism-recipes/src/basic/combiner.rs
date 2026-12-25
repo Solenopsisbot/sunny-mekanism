@@ -21,8 +21,8 @@ use crate::json::{self, RecipeJsonError};
 use crate::mekanism_recipe::{MekanismRecipe, RecipeMeta};
 use crate::two_input::{SimpleTwoInputRecipe, TwoInputMekRecipe};
 use crate::types;
+use mod_api::serde_json::Value;
 use mod_api::{ItemStack, RandomSource};
-use serde_json::Value;
 
 /// A main item and an extra item in, one item out (`BasicCombinerRecipe`).
 pub struct BasicCombinerRecipe {
@@ -147,7 +147,7 @@ mod tests {
         let context = TestContext::new()
             .items_in("c:raw_materials/osmium", ["mekanism:raw_osmium"])
             .items_in("c:cobblestones/deepslate", ["minecraft:stone"]);
-        let value: Value = serde_json::from_str(json).unwrap();
+        let value: Value = mod_api::serde_json::from_str(json).unwrap();
         let recipe = BasicCombinerRecipe::from_json(&context, &value).unwrap();
 
         assert_eq!(recipe.type_id(), types::NAME_COMBINING);

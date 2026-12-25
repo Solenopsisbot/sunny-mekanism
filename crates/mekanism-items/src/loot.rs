@@ -263,7 +263,7 @@ pub struct PersonalStorageContentsCodec;
 impl mod_api::ModLootFunctionCodec for PersonalStorageContentsCodec {
     fn decode(
         &self,
-        _data: &serde_json::Value,
+        _data: &mod_api::serde_json::Value,
     ) -> Result<Arc<dyn mod_api::ModLootFunction>, String> {
         Ok(Arc::new(PersonalStorageContentsLoot))
     }

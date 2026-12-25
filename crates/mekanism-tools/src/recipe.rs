@@ -14,8 +14,8 @@ use crate::items::NAMESPACE;
 use mod_api::{
     Compound, CraftingGrid, CraftingRecipeKind, Identifier, ItemIdLookup, ItemKey, ItemStack,
     JavaString, LoopContext, LoopSide, ReloadContext, Tag, TagKey, TagsUpdateCause,
-    serde_json::{self, Value},
 };
+use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{LazyLock, RwLock};
 
