@@ -127,7 +127,28 @@ class GearPACases(unittest.TestCase):
             self.assertEqual(report["hud_missing"], [], report)
             self.assertEqual(report["gear_missing"], [], report)
             self.assertEqual(report["keybinds_missing"], [], report)
-            self.assertEqual(report["withheld_trimmed_armor"], 24)
+            tools = out / "mekanism_tools/assets/mekanismtools"
+            palettes = carry_over.PREPARED / "data/minecraft/trim_material"
+            vanilla = {"minecraft:" + p.stem for p in palettes.glob("*.json")}
+            if vanilla:
+                self.assertEqual(report["withheld_trimmed_armor"], 0)
+                materials = vanilla | {
+                    "mekanism:" + p.stem for p in
+                    (out / "mekanism/data/mekanism/trim_material").glob("*.json")
+                }
+                for metal in ("bronze", "lapis_lazuli", "osmium", "refined_glowstone",
+                              "refined_obsidian", "steel"):
+                    for slot in ("helmet", "chestplate", "leggings", "boots"):
+                        name = f"{metal}_{slot}"
+                        node = json.loads((tools / f"items/{name}.json").read_text())["model"]
+                        self.assertEqual(node["property"], "minecraft:trim_material")
+                        self.assertEqual(node["fallback"]["model"], f"mekanismtools:item/{name}")
+                        self.assertCountEqual([v["when"] for v in node["cases"]], materials)
+                        for variant in node["cases"]:
+                            model = variant["model"]["model"].removeprefix("mekanismtools:")
+                            self.assertTrue((tools / f"models/{model}.json").is_file(), model)
+            else:
+                self.assertEqual(report["withheld_trimmed_armor"], 24)
             self.assertEqual(len(report["diagnostics"]), len(gear_case.KNOWN_GEAR_ASSET_DIAGNOSTICS))
 
 

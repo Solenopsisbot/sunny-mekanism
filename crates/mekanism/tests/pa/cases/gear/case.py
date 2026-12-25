@@ -85,7 +85,7 @@ REQUIRED_KEYBIND_LANG_KEYS = (
 # 1. `crates/mekanism-render/src/armor/layers.rs:55-56` passes `mekanism:entity/mekasuit` and
 #    `mekanism:entity/mekasuit_modules` while carried PNGs live under `textures/entity/armor/mekasuit_armor_*.png`
 #    (tracked under GAP(B11) alongside `.obj` sub-parts).
-# 2. `mekanism_tools` withholds 24 `neoforge:trimmed_armor` item models in `needs_code` (P68).
+# Trim models are expanded when the prepared vanilla palettes are available.
 # (Free Runner model IDs in `layers.rs:59-62` were fixed in the post-P83 integration pass to
 # `mekanism:item/{left,right}_free_runner{,_armored}` matching `MekanismModelCache.java:40-43`.)
 KNOWN_GEAR_ASSET_DIAGNOSTICS = (

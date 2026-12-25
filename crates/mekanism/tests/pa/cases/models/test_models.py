@@ -129,6 +129,14 @@ class ModelsPACases(unittest.TestCase):
             report = models_case.audit_model_assets(out, REPO)
             self.assertEqual(report["required_missing"], [], report)
             self.assertEqual(report["atlases_missing"], [], report)
+            miner = out / "mekanism/assets/mekanism/blockstates/digital_miner.json"
+            variants = json.loads(miner.read_text())["variants"]
+            for facing in ("north", "south", "west", "east"):
+                selector = variants[f"active=true,facing={facing}"]["sunrise:select"]
+                self.assertEqual(selector["property"], "mekanism:holiday_selector")
+                self.assertCountEqual([v["when"] for v in selector["cases"]], ["AprilFools", "May4"])
+                for case in selector["cases"]:
+                    self.assertEqual(case["apply"].get("y", 0), selector["fallback"].get("y", 0))
             self.assertEqual(report["robit_skin_count"], models_case.EXPECTED_ROBIT_SKIN_JSONS)
             self.assertEqual(
                 report["withheld_b11_blockstates"],
