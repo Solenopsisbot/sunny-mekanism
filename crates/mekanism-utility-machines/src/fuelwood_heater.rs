@@ -30,10 +30,7 @@ use mekanism_tile::menu_data::{
     BaseValues, DoubleBits, MenuPlan, MenuScalar, MenuShape, SyncValue, TrackedList, track,
 };
 use mekanism_tile::state::SharedState;
-use mod_api::{
-    Compound, HostBlockStates, HostTransaction, ItemResource, JavaString, ServerHost,
-    SnapshotJournal, Tag,
-};
+use mod_api::{Compound, HostTransaction, JavaString, ServerHost, SnapshotJournal, Tag};
 
 use crate::heat::{AdjacentHeat, HeatTile};
 
@@ -176,15 +173,15 @@ impl FuelwoodHeater {
                     // `fuelSlot.burn(level, this, transaction)`: half the item's furnace time,
                     // replacing the consumed fuel with its crafting remainder when present
                     // (e.g. lava bucket -> empty bucket, `FuelInventorySlot.java:42-60`).
-                    let item = fuel_slot.base().as_item_stack();
-                    let raw = item
-                        .as_ref()
-                        .and_then(|stack| burn_time_of(host, &ItemResource::of(stack)))
-                        .unwrap_or(0);
-                    let remainder = item
-                        .as_ref()
-                        .and_then(|stack| fuel_crafting_remainder(host, stack));
-                    burn.max_burn_time = fuel_slot.burn(host, raw, remainder.as_ref())?;
+                    burn.max_burn_time = if let Some(fuel) = fuel_slot.base().resource()
+                        && let Some(raw) = host.item_burn_time(fuel.item())
+                        && raw / 2 > 0
+                    {
+                        let remainder = host.item_crafting_remainder(fuel.as_stack());
+                        fuel_slot.burn(host, raw, remainder.as_ref())?
+                    } else {
+                        0
+                    };
                     burn.burn_time = burn.max_burn_time;
                 }
                 let step = burn_step(burn.burn_time, fuelwood_tick_multiplier());
@@ -397,31 +394,6 @@ pub fn burn_step(burn_time: i32, tick_multiplier: i32) -> BurnStep {
     }
 }
 
-/// The burn time a fuel item gives (`MekanismUtils.getBurnTime(level, blockEntity, resource)` /
-/// `TileEntityFurnace.getBurnDuration`): its `cooking_fuel` component's ticks.
-fn burn_time_of(host: &mut dyn ServerHost, resource: &ItemResource) -> Option<i32> {
-    host.item_burn_time(resource.item())
-}
-
-/// Resolves the crafting remainder of a fuel item (`FuelInventorySlot.java:61`:
-/// `currentType.toStack().getCraftingRemainder()`).
-///
-/// `GAP(test-host)`: `BlockStatesHost::item_crafting_remainder` currently panics with
-/// `unimplemented!()` on `FakeHost` / `TestHost` (outside P66's file grant), so fluid-bucket fuels
-/// (vanilla `minecraft:lava_bucket` → `minecraft:bucket`) are resolved through
-/// `BlockStates::bucket_fluid` until `TestHost` implements `item_crafting_remainder`.
-fn fuel_crafting_remainder(
-    host: &dyn ServerHost,
-    stack: &mod_api::ItemStack,
-) -> Option<mod_api::ItemStack> {
-    let states = host.block_states();
-    stack.item().bucket_fluid(&states)?;
-    let bucket_id =
-        mod_api::Identifier::parse("minecraft:bucket").expect("valid vanilla bucket id");
-    let bucket_key = host.item_key(&bucket_id)?;
-    mod_api::ItemStack::new(bucket_key, 1)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -432,31 +404,31 @@ mod tests {
     use mekanism_api::resource::ResourceContainer;
     use mekanism_containers::heat::BasicHeatCapacitor;
     use mekanism_test_host::TestHost;
-    use mod_api::Direction;
+    use mod_api::{Direction, ItemResource, ItemStack};
+
+    fn heater_with_fuel(host: &mut TestHost, fuel: &ItemStack, ticks: i32) -> FuelwoodHeater {
+        host.item_burn_times.insert(fuel.item(), ticks);
+        let heater = FuelwoodHeater::new(fixed_ambient(AMBIENT_TEMP), None);
+        let resource = ItemResource::of(fuel);
+        let count = i32::try_from(fuel.count()).unwrap();
+        host.transaction(|host, tx| -> Result<(), ()> {
+            let inserted = heater
+                .fuel_slot
+                .base()
+                .insert(&resource, count, host, tx, AutomationType::Internal)
+                .unwrap();
+            assert_eq!(inserted, count);
+            Ok(())
+        })
+        .unwrap();
+        heater
+    }
 
     #[test]
     fn aborted_outer_transaction_reverts_burn_counters_fuel_and_heat() {
         let coal = item("minecraft:coal", 1);
-        let coal_res = ItemResource::of(&coal);
         let mut host = TestHost::default();
-        host.fake.registries.item_component(
-            "minecraft:coal",
-            "minecraft:cooking_fuel",
-            Tag::Int(1_600),
-        );
-        host.item_burn_times
-            .insert(item_key("minecraft:coal"), 1_600);
-
-        let mut heater = FuelwoodHeater::new(fixed_ambient(AMBIENT_TEMP), None);
-        host.transaction(|host, tx| -> Result<(), ()> {
-            heater
-                .fuel_slot
-                .base()
-                .insert(&coal_res, 1, host, tx, AutomationType::Internal)
-                .unwrap();
-            Ok(())
-        })
-        .unwrap();
+        let mut heater = heater_with_fuel(&mut host, &coal, 1_600);
         let initial_temp = heater.temperature(&mut host);
 
         let aborted: Result<(), mod_api::TransactionError<()>> = host.transaction(|host, _tx| {
@@ -471,6 +443,51 @@ mod tests {
         assert_eq!(heater.max_burn_time(), 0);
         assert_eq!(heater.fuel_slot.base().amount_as_long(), 1);
         assert!((heater.temperature(&mut host) - initial_temp).abs() < 1e-9);
+
+        heater.tick(&mut host);
+        assert!(heater.fuel_slot.base().is_empty());
+        assert_eq!(heater.max_burn_time(), 800);
+    }
+
+    #[test]
+    fn lava_bucket_replacement_commits_only_with_the_outer_transaction() {
+        let mut host = TestHost::default();
+        let lava = item("minecraft:lava_bucket", 1);
+        let bucket = item("minecraft:bucket", 1);
+        host.item_crafting_remainders
+            .insert(lava.item(), bucket.clone());
+        let mut heater = heater_with_fuel(&mut host, &lava, 20_000);
+
+        let aborted: Result<(), mod_api::TransactionError<()>> = host.transaction(|host, _| {
+            heater.tick(host);
+            assert_eq!(heater.max_burn_time(), 10_000);
+            assert_eq!(
+                heater.fuel_slot.base().as_item_stack(),
+                Some(bucket.clone())
+            );
+            Err(())
+        });
+        assert!(aborted.is_err());
+        assert_eq!(heater.fuel_slot.base().as_item_stack(), Some(lava));
+        assert_eq!(heater.burn_time(), 0);
+        assert_eq!(heater.max_burn_time(), 0);
+
+        heater.tick(&mut host);
+        assert_eq!(heater.fuel_slot.base().as_item_stack(), Some(bucket));
+        assert_eq!(heater.max_burn_time(), 10_000);
+    }
+
+    #[test]
+    fn incompatible_remainder_rolls_back_consumption_of_stacked_fuel() {
+        let mut host = TestHost::default();
+        let coal = item("minecraft:coal", 2);
+        host.item_crafting_remainders
+            .insert(coal.item(), item("minecraft:bowl", 1));
+        let mut heater = heater_with_fuel(&mut host, &coal, 1_600);
+        heater.tick(&mut host);
+        assert_eq!(heater.fuel_slot.base().as_item_stack(), Some(coal));
+        assert_eq!(heater.burn_time(), 0);
+        assert_eq!(heater.max_burn_time(), 0);
     }
 
     #[test]
@@ -516,12 +533,10 @@ mod tests {
         })
         .unwrap();
 
-        // Simulate burning with a non-fuel remainder (`bowl` left in slot): external extraction succeeds.
-        let burned = heater
-            .fuel_slot
-            .burn(&mut host, 1_600, Some(&bowl))
-            .unwrap();
-        assert_eq!(burned, 800);
+        // A scripted non-bucket fuel leaves a bowl that automation can extract.
+        host.item_crafting_remainders.insert(coal.item(), bowl);
+        heater.tick(&mut host);
+        assert_eq!(heater.max_burn_time(), 800);
         assert_eq!(heater.fuel_slot.base().resource(), Some(bowl_res.clone()));
         host.transaction(|host, tx| -> Result<(), ()> {
             assert_eq!(
@@ -538,8 +553,6 @@ mod tests {
         assert!(heater.fuel_slot.base().is_empty());
 
         // Burn active ticks and verify heat conducts to the connected neighbour.
-        heater.burn_time = burned;
-        heater.max_burn_time = burned;
         heater.tick(&mut host);
         assert!(heater.last_transfer_loss() > 0.0);
         assert!(sink.temperature(&mut host) > AMBIENT_TEMP);

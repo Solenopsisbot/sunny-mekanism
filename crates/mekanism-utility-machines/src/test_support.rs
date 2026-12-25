@@ -10,7 +10,7 @@ use mod_api::testing::FakeHost;
 use mod_api::{Identifier, ItemKey, ItemStack};
 
 /// Every item this crate's tests name.
-pub const TEST_ITEMS: [&str; 8] = [
+pub const TEST_ITEMS: [&str; 10] = [
     "minecraft:bread",
     "minecraft:stone",
     "minecraft:copper_ingot",
@@ -19,6 +19,8 @@ pub const TEST_ITEMS: [&str; 8] = [
     "minecraft:iron_ingot",
     "mekanism:copper_ingot",
     "minecraft:bowl",
+    "minecraft:lava_bucket",
+    "minecraft:bucket",
 ];
 
 /// Resolves [`TEST_ITEMS`] once per process.

@@ -90,6 +90,8 @@ pub struct TestHost {
     pub level_fluid_states: HashMap<(LevelRef, [i32; 3]), FluidState>,
     /// Scripted cooking-fuel burn times (`FuelValues.burnDuration`) per item key.
     pub item_burn_times: HashMap<ItemKey, i32>,
+    /// Scripted item data for `BlockStatesHost::item_crafting_remainder`.
+    pub item_crafting_remainders: HashMap<ItemKey, ItemStack>,
     /// Registered entry ids by registry, with the merged tags each entry belongs to.
     pub registry_entry_tags: HashMap<String, HashMap<String, HashSet<String>>>,
     /// Biome id, height-adjusted temperature and precipitation at a scripted world position.

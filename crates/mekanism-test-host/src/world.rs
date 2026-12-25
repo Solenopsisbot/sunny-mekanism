@@ -30,6 +30,9 @@ impl BlockStatesHost for TestHost {
                     .map(|_| mod_api::__private::block_state_from_ordinal(block, 0))
             })
     }
+    fn item_crafting_remainder(&self, stack: &ItemStack) -> Option<ItemStack> {
+        self.item_crafting_remainders.get(&stack.item()).cloned()
+    }
     fn block_item(&self, block: BlockKey) -> Option<ItemKey> {
         self.block_items
             .get(&block)
