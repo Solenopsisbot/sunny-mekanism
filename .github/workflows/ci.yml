@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, mekanism/dec25-integration]
   pull_request:
 
 permissions:
@@ -16,15 +16,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Check public tree hygiene
         run: python3 tools/check_public_tree.py
 
       - name: Check DCO Signed-off-by on pull request commits
         if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          BASE="${{ github.event.pull_request.base.sha }}"
-          HEAD="${{ github.event.pull_request.head.sha }}"
           missing=0
           for sha in $(git rev-list "${BASE}..${HEAD}"); do
             if ! git log -1 --format=%B "$sha" | grep -qE '^Signed-off-by: .+ <.+@.+>$'; then
@@ -44,6 +46,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-python@v5
         with:
@@ -60,3 +64,72 @@ jobs:
               python3 -B -m unittest discover -s "${case_dir}" -p 'test_*.py' -v
             fi
           done
+
+  rust-workspace:
+    name: Rust workspace Clippy and tests
+    runs-on: ubuntu-latest
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_BUILD_JOBS: "2"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Verify all four native Sunrise pins
+        id: sunrise
+        run: |
+          python3 -I - <<'PY'
+          import os
+          import re
+          import tomllib
+          from pathlib import Path
+
+          modules = {
+              "mekanism": "mekanism",
+              "mekanism-additions-mod": "mekanismadditions",
+              "mekanism-generators-mod": "mekanismgenerators",
+              "mekanism-tools-mod": "mekanismtools",
+          }
+          pins = set()
+          for crate, mod_id in modules.items():
+              path = Path("crates", crate, "sunrise-mod.toml")
+              with path.open("rb") as stream:
+                  manifest = tomllib.load(stream)
+              if manifest["id"] != mod_id:
+                  raise SystemExit(f"{path}: expected module {mod_id}")
+              pin = manifest["native"]["sunrise"]
+              if not isinstance(pin, str) or not re.fullmatch("[0-9a-f]{40}", pin):
+                  raise SystemExit(f"{path}: expected a full lowercase Sunrise commit SHA")
+              pins.add(pin)
+          if len(pins) != 1:
+              raise SystemExit("All four native modules must pin the same Sunrise commit")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"sha={pins.pop()}", file=output)
+          PY
+
+      - name: Check out the pinned Sunrise integration
+        uses: actions/checkout@v4
+        with:
+          repository: Solenopsisbot/sunrise
+          ref: ${{ steps.sunrise.outputs.sha }}
+          path: sunrise
+          persist-credentials: false
+
+      - name: Verify Sunrise checkout
+        env:
+          EXPECTED_SHA: ${{ steps.sunrise.outputs.sha }}
+        run: test "$(git -C sunrise rev-parse HEAD)" = "$EXPECTED_SHA"
+
+      - name: Install the Rust toolchain used by the pinned Sunrise SDK
+        run: |
+          rust=$(cat sunrise/tools/ci/rust-version)
+          [[ "$rust" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          rustup toolchain install "$rust" --profile minimal --component clippy
+          echo "RUSTUP_TOOLCHAIN=$rust" >> "$GITHUB_ENV"
+
+      - name: Lint workspace
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Test workspace
+        run: cargo test --workspace --locked
