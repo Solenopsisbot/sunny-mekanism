@@ -55,6 +55,8 @@ enum Mode {
     /// Rotary Condensentrator canary: mode switch (`false <-> true`) with occupied output indices
     /// 1 and 3, independent upgrade index 1, and component patches preserved across save/reopen.
     RotaryCanary,
+    /// Sunlight drives the 10:1 activating recipe until the output is full.
+    Solar,
     /// Layout variant: seeds every non-charging handler and tanks, verifies menu and reopen.
     Layout,
 }
@@ -299,10 +301,10 @@ static PLANS: [(&str, Plan); 10] = [
             upgrades: UPGRADE_SEEDS,
             chemical_tanks: &[
                 ("mekanism:nuclear_waste", 2_000),
-                ("mekanism:polonium", 200),
+                ("mekanism:polonium", 9_990),
             ],
             fluid_tanks: &[],
-            mode: Mode::Layout,
+            mode: Mode::Solar,
         },
     ),
     (
@@ -625,6 +627,48 @@ impl Fixture {
             matched &= menu.slot(host, row).flatten() == expected;
         }
         matched
+    }
+
+    /// processing/lategame/polonium.json consumes ten waste per polonium. The rate
+    /// varies with sunlight, but ten operations fill the output and stop further
+    /// processing between the marker, world save and the next menu open.
+    fn solar_complete(&self, value: &MachineAttachment, plan: &Plan) -> bool {
+        let tanks = content::lock_machine(value).chemical_tanks();
+        assert_eq!(tanks.len(), 2);
+        let output = tanks[1].as_stack().amount();
+        assert!((9_990..=10_000).contains(&output), "polonium: {output}");
+        let expected = [
+            ("mekanism:nuclear_waste", 2_000 - 10 * (output - 9_990)),
+            ("mekanism:polonium", output),
+        ];
+        self.check_tanks(value, plan, &expected, &[]);
+        if output != 10_000 {
+            return false;
+        }
+
+        let mut saved = Compound::new();
+        content::lock_machine(value).save(&mut saved);
+        let rows = expected
+            .into_iter()
+            .enumerate()
+            .map(|(index, (id, amount))| {
+                Tag::compound([
+                    ("container", Tag::Byte(index as i8)),
+                    (
+                        "stored",
+                        Tag::compound([
+                            ("type", Tag::String(JavaString::from(id))),
+                            ("amount", Tag::Long(amount)),
+                        ]),
+                    ),
+                ])
+            })
+            .collect();
+        assert_eq!(
+            saved.get(&JavaString::from("chemical_tanks")),
+            Some(&Tag::List(rows))
+        );
+        true
     }
 
     /// Verifies exact chemical and fluid tank quantities on the resident machine.
@@ -997,6 +1041,11 @@ impl Hooks for Fixture {
                 plan.block
             );
             self.seed(host, &value, plan);
+            if plan.mode == Mode::Solar {
+                self.check_tanks(&value, plan, plan.chemical_tanks, plan.fluid_tanks);
+            }
+        } else if plan.mode == Mode::Solar {
+            assert!(self.solar_complete(&value, plan), "incomplete solar save");
         }
         self.check_open(host, menu, plan);
         *self.open.lock().unwrap() = Some(Open { menu, level, pos });
@@ -1124,8 +1173,12 @@ impl Hooks for Fixture {
             return;
         }
         match plan.mode {
-            Mode::Layout => {
-                self.check_tanks(&value, plan, plan.chemical_tanks, plan.fluid_tanks);
+            Mode::Layout | Mode::Solar => {
+                if plan.mode == Mode::Layout {
+                    self.check_tanks(&value, plan, plan.chemical_tanks, plan.fluid_tanks);
+                } else if !self.solar_complete(&value, plan) {
+                    return;
+                }
                 self.check_rows(host, open.menu, plan, &value);
                 self.done.store(true, Ordering::Relaxed);
                 self.mark("first open");

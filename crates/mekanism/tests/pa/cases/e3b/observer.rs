@@ -525,9 +525,8 @@ impl Fixture {
         self.trim_upgrades(host, open.menu, plan);
     }
 
-    /// Opens `mekanism:digital_miner_config` (zero tile slots, 14 data slots) in place over the
-    /// live Digital Miner and mutates config values.
-    fn drive_digital_miner_config(
+    /// Apply the one-time edits before the machine tick publishes its menu data.
+    fn configure_miner(
         &self,
         host: &mut dyn ServerHost,
         open: &Open,
@@ -547,12 +546,21 @@ impl Fixture {
                     .is_handled()
             );
         }
+    }
+
+    /// Both processes must open the zero-slot window from the resident miner's actual data.
+    fn open_miner_config(
+        host: &mut dyn ServerHost,
+        player_id: u128,
+        level: LevelRef,
+        pos: [i32; 3],
+    ) {
         let player = host
-            .player(open.player)
-            .unwrap_or_else(|| panic!("{} player missing", plan.block));
+            .player(player_id)
+            .unwrap_or_else(|| panic!("{MINER_MENU} player missing"));
         let entity = host
-            .block_entity(open.level, open.pos)
-            .unwrap_or_else(|| panic!("{} entity missing", plan.block));
+            .block_entity(level, pos)
+            .unwrap_or_else(|| panic!("{MINER_MENU} entity missing"));
         let menu_key = host
             .menu_keys()
             .into_iter()
@@ -560,13 +568,18 @@ impl Fixture {
             .unwrap_or_else(|| panic!("{MINER_CONFIG_MENU} menu key not registered"));
         let data = entity
             .data_slots(host)
-            .unwrap_or_else(|| panic!("{} data slots missing", plan.block));
+            .unwrap_or_else(|| panic!("{MINER_MENU} data slots missing"));
+        assert_eq!(
+            [data[9], data[12], data[13]],
+            [7, 1, 1],
+            "{MINER_CONFIG_MENU}: radius, inverse and replacement requirement"
+        );
         let mut request = ModMenuOpen::new(
             menu_key,
             Text::translate("container.mekanism.digital_miner_config", Vec::new()),
         );
         request.replace = MenuReplace::InPlace;
-        request.pos = Some(open.pos);
+        request.pos = Some(pos);
         request.data = data[..MINER_CONFIG_SLOTS as usize].to_vec();
         let opened = player
             .open_mod_menu(host, request)
@@ -774,6 +787,11 @@ impl Hooks for Fixture {
             "{}: aborted tick outcome: {outcome:?}",
             plan.block
         );
+        // Reopening must observe the saved state. Replaying the edits would extract from
+        // the empty input again and toggle both inverse settings back off.
+        if plan.mode == Mode::DigitalMinerConfig {
+            self.configure_miner(host, &open, &value, plan);
+        }
         self.aborted.store(true, Ordering::Relaxed);
     }
 
@@ -798,36 +816,25 @@ impl Hooks for Fixture {
             }
             self.synced.store(true, Ordering::Relaxed);
         }
-        if reopen() {
-            if plan.mode == Mode::DigitalMinerConfig {
-                self.drive_digital_miner_config(host, &open, &value, plan);
-                self.check_rows(host, None, plan, &value);
-            } else {
-                self.check_rows(host, Some(open.menu), plan, &value);
-            }
-            self.done.store(true, Ordering::Relaxed);
-            self.mark("reopen");
+        let reopening = reopen();
+        if !reopening && !self.aborted.load(Ordering::Relaxed) {
             return;
         }
-        if !self.aborted.load(Ordering::Relaxed) {
-            return;
-        }
-        match plan.mode {
-            Mode::DigitalMiner => {
-                self.drive_digital_miner(host, &open, &value, plan);
-                self.check_rows(host, Some(open.menu), plan, &value);
+        if plan.mode == Mode::DigitalMinerConfig {
+            Self::open_miner_config(host, open.player, open.level, open.pos);
+            self.check_rows(host, None, plan, &value);
+        } else {
+            if !reopening {
+                if plan.mode == Mode::DigitalMiner {
+                    self.drive_digital_miner(host, &open, &value, plan);
+                } else {
+                    self.drive_assemblicator(host, &open, plan);
+                }
             }
-            Mode::DigitalMinerConfig => {
-                self.drive_digital_miner_config(host, &open, &value, plan);
-                self.check_rows(host, None, plan, &value);
-            }
-            Mode::FormulaicAssemblicator => {
-                self.drive_assemblicator(host, &open, plan);
-                self.check_rows(host, Some(open.menu), plan, &value);
-            }
+            self.check_rows(host, Some(open.menu), plan, &value);
         }
         self.done.store(true, Ordering::Relaxed);
-        self.mark("first open");
+        self.mark(if reopening { "reopen" } else { "first open" });
     }
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut ClientTickPostEvent) {
@@ -1609,6 +1616,14 @@ mod tests {
                 .data_slots(&h.host)
                 .expect("reopened miner data slots");
             assert_eq!(&reopened_data[9..14], &[7, -16, 48, 1, 1]);
+            Fixture::open_miner_config(&mut h.host, 4101, h.level, pos);
+            let window = h
+                .host
+                .fake
+                .menus
+                .for_player(player)
+                .expect("reopened config");
+            assert_eq!(&window.data[9..14], &[7, -16, 48, 1, 1]);
             let reopened_machine =
                 content::machine_of(&h.host, reopened).expect("reopened miner machine");
             let reopened_upgrades = lock_machine(&reopened_machine)
