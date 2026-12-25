@@ -18,6 +18,7 @@ use mekanism_components::containers::resource::AttachedResources;
 use mekanism_components::nbt_codec::HostComponentCodec;
 use mekanism_components::registry::descriptors;
 use mekanism_components::side_config::{DataType, PersistentConfigInfo, TransmissionType};
+use mekanism_items::item::configurator::CONFIGURATOR_MODE;
 use mekanism_radiation::scale::RadiationScale;
 use mekanism_render::colour::FULL_BRIGHT;
 use mekanism_render::entity::{
@@ -1396,6 +1397,14 @@ pub fn register_item_tint_sources(
 /// `ClientRegistration.onRegisterConditionalItemModelProperties` (`ClientRegistration.java:244-247`,
 /// `ConfigCardEncoded.java:22-24`).
 pub fn item_model_property(_host: &dyn ClientHost, event: &mut ItemModelPropertyEvent<'_>) {
+    // The carried has_component condition ignores the box's BlockData.NONE default.
+    if event.property == "mekanism:box_has_contents" {
+        event.value = event
+            .stack
+            .get(&descriptors::BLOCK_DATA)
+            .is_some_and(|data| data != mekanism_components::BlockData::none());
+        return;
+    }
     if event.property != CONFIG_CARD_PROPERTY_ID {
         return;
     }
@@ -1417,6 +1426,23 @@ pub fn register_select_item_model_property(
     _context: &RegistrationContext,
     event: &mut RegisterSelectItemModelPropertyEvent<'_>,
 ) {
+    // Use the same component codec for the resource cases and the live stack.
+    event.register(
+        Identifier::parse(CONFIGURATOR_MODE.id()).expect("valid configurator mode id"),
+        |_config| {
+            Ok((
+                |when: &Tag| {
+                    CONFIGURATOR_MODE
+                        .decode(when)
+                        .ok_or_else(|| "invalid configurator mode".to_owned())
+                },
+                |_host: &dyn ClientHost, input: &mod_api::ItemModelPropertyInput<'_>| {
+                    input.stack.get(&CONFIGURATOR_MODE)
+                },
+            ))
+        },
+    );
+
     event.register(
         Identifier::parse(CRAFTING_FORMULA_PROPERTY_ID).expect("valid crafting_formula prop id"),
         |_config| {

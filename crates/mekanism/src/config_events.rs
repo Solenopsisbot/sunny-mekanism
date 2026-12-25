@@ -535,7 +535,7 @@ mod tests {
             assert_eq!(MekanismConfig::usage().enrichment_chamber.get(), 42);
             assert!(MekanismConfig::world().enable_regeneration.get());
 
-            // Disabled radiation refuses both `/mek radiation add` and `/mek radiation addEntity`
+            // Disabled radiation refuses both `/mek radiation add` and `/mek radiation addentity`
             // with translated errors and leaves world/player completely untouched.
             let op = player_source(player, PermissionLevel::Gamemasters);
             let add_err = run_registered(
@@ -558,7 +558,7 @@ mod tests {
 
             let add_entity_err = run_registered(
                 &mut host,
-                "mek radiation addEntity <magnitude:number(4.9e-324,10000)>",
+                "mek radiation addentity <magnitude:number(4.9e-324,10000)>",
                 &op,
                 &invocation_at(
                     overworld,
@@ -567,7 +567,7 @@ mod tests {
                     vec![("magnitude", CommandArgumentValue::Number(4.0))],
                 ),
             )
-            .expect_err("disabled radiation must refuse `/mek radiation addEntity`");
+            .expect_err("disabled radiation must refuse `/mek radiation addentity`");
             assert_translated_error(&add_entity_err, "generic.mekanism.stored");
             assert_eq!(
                 manager.try_dose(&host, player_body.entity()),
@@ -664,7 +664,7 @@ mod tests {
             // Command adds entity dose and live decay uses reloaded targetDecayRate = 0.5.
             let added_entity = run_registered(
                 &mut host,
-                "mek radiation addEntity <magnitude:number(4.9e-324,10000)>",
+                "mek radiation addentity <magnitude:number(4.9e-324,10000)>",
                 &op,
                 &invocation_at(
                     overworld,
@@ -673,7 +673,7 @@ mod tests {
                     vec![("magnitude", CommandArgumentValue::Number(4.0))],
                 ),
             )
-            .expect("addEntity after reload");
+            .expect("addentity after reload");
             assert_eq!(added_entity, 4_000_000);
             assert_eq!(
                 manager.try_dose(&host, player_body.entity()),
@@ -1035,12 +1035,12 @@ mod tests {
             );
             assert_eq!(mekanism_commands::command::chunk::watch_count(), 0);
 
-            // `/mek radiation` add/get/addEntity (accumulation)/reduce/heal/removeAll across
+            // `/mek radiation` add/get/addentity (accumulation)/reduce/heal/removeall across
             // Overworld and Nether.
             assert_eq!(
                 run_registered(
                     &mut host,
-                    "mek radiation add <magnitude:number(4.9e-324,10000)> [location:vec3] [dimension]",
+                    "mek radiation add <magnitude:number(4.9e-324,10000)> <location:vec3> <dimension:dimension>",
                     &op,
                     &invocation_at(
                         overworld,
@@ -1058,7 +1058,7 @@ mod tests {
             assert_eq!(
                 run_registered(
                     &mut host,
-                    "mek radiation add <magnitude:number(4.9e-324,10000)> [location:vec3] [dimension]",
+                    "mek radiation add <magnitude:number(4.9e-324,10000)> <location:vec3> <dimension:dimension>",
                     &op,
                     &invocation_at(
                         overworld,
@@ -1084,7 +1084,7 @@ mod tests {
             assert_eq!(
                 run_registered(
                     &mut host,
-                    "mek radiation get [location:vec3] [dimension]",
+                    "mek radiation get <location:vec3> <dimension:dimension>",
                     &op,
                     &invocation_at(
                         overworld,
@@ -1099,11 +1099,11 @@ mod tests {
                 Ok(12_000_000)
             );
 
-            // `addEntity` accumulates (`1.0 + 2.5 = 3.5`), matching `RadiationEntity.radiate`.
+            // `addentity` accumulates (`1.0 + 2.5 = 3.5`), matching `RadiationEntity.radiate`.
             assert_eq!(
                 run_registered(
                     &mut host,
-                    "mek radiation addEntity <targets:entities> <magnitude:number(4.9e-324,10000)>",
+                    "mek radiation addentity <targets:entities> <magnitude:number(4.9e-324,10000)>",
                     &op,
                     &invocation_at(
                         overworld,
@@ -1126,7 +1126,7 @@ mod tests {
             assert_eq!(
                 run_registered(
                     &mut host,
-                    "mek radiation addEntity <targets:entities> <magnitude:number(4.9e-324,10000)>",
+                    "mek radiation addentity <targets:entities> <magnitude:number(4.9e-324,10000)>",
                     &op,
                     &invocation_at(
                         overworld,
@@ -1220,11 +1220,11 @@ mod tests {
                 Ok(BASELINE_RADIATION)
             );
 
-            // `removeAll` clears all environmental sources across both dimensions.
+            // `removeall` clears all environmental sources across both dimensions.
             assert_eq!(
                 run_registered(
                     &mut host,
-                    "mek radiation removeAll",
+                    "mek radiation removeall",
                     &op,
                     &invocation_at(overworld, [0.0, 64.0, 0.0], Some(alice_body), vec![]),
                 ),
@@ -1278,7 +1278,7 @@ mod tests {
                         vec![("magnitude", CommandArgumentValue::Number(5.0))],
                     ),
                     (
-                        "mek radiation addEntity <magnitude:number(4.9e-324,10000)>",
+                        "mek radiation addentity <magnitude:number(4.9e-324,10000)>",
                         vec![("magnitude", CommandArgumentValue::Number(5.0))],
                     ),
                     ("mek retrogen", vec![]),
@@ -1315,7 +1315,7 @@ mod tests {
             let op = player_source(player, PermissionLevel::Gamemasters);
             let unloaded_add = run_registered(
                 &mut host,
-                "mek radiation add <magnitude:number(4.9e-324,10000)> [location:vec3]",
+                "mek radiation add <magnitude:number(4.9e-324,10000)> <location:vec3>",
                 &op,
                 &invocation_at(
                     overworld,
@@ -1331,7 +1331,7 @@ mod tests {
             assert_translated_error(&unloaded_add, "argument.pos.unloaded");
             let unloaded_get = run_registered(
                 &mut host,
-                "mek radiation get [location:vec3]",
+                "mek radiation get <location:vec3>",
                 &op,
                 &invocation_at(
                     overworld,
@@ -1350,7 +1350,7 @@ mod tests {
             // 3. Unloaded dimension refuses with `argument.dimension.invalid` and mutates nothing.
             let unloaded_dim = run_registered(
                 &mut host,
-                "mek radiation add <magnitude:number(4.9e-324,10000)> [location:vec3] [dimension]",
+                "mek radiation add <magnitude:number(4.9e-324,10000)> <location:vec3> <dimension:dimension>",
                 &op,
                 &invocation_at(
                     overworld,
@@ -1516,7 +1516,7 @@ mod tests {
             assert_eq!(
                 run_registered(
                     &mut host_a,
-                    "mek radiation addEntity <magnitude:number(4.9e-324,10000)>",
+                    "mek radiation addentity <magnitude:number(4.9e-324,10000)>",
                     &op_a,
                     &invocation_at(
                         level_a,

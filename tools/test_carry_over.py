@@ -100,6 +100,31 @@ class _CarryFixture(unittest.TestCase):
 
 
 class PackageCarryTest(_CarryFixture):
+    def test_component_models_keep_branches_and_use_native_properties(self):
+        base = {"type": "minecraft:model", "model": "minecraft:item/stick"}
+        alt = {"type": "minecraft:model", "model": "minecraft:item/apple"}
+        box = {"type": "minecraft:condition", "on_true": alt, "on_false": base}
+        tool = {"type": "minecraft:select", "cases": [{"when": "rotate", "model": alt}],
+                "fallback": base}
+        items = Path("assets/mekanism/items")
+        self.write(self.core, items / "cardboard_box.json", {"model": {
+            **box, "property": "minecraft:has_component", "component": "mekanism:block_data",
+            "ignore_default": True}})
+        self.write(self.core, items / "configurator.json", {"model": {
+            **tool, "property": "minecraft:component", "component": "mekanism:configurator_mode"}})
+        radio = {"type": "minecraft:select", "fallback": base, "cases": [
+            {"when": {"channel": 9, "running": True}, "model": alt}]}
+        radio_path = Path("assets/mekanismadditions/items/walkie_talkie.json")
+        self.write(self.core.parent / "mekanismadditions", radio_path, {"model": {
+            **radio, "property": "minecraft:component", "component": "mekanismadditions:walkie_data"}})
+        self.package()
+        shipped = self.out / "mekanism" / items
+        self.assertEqual(json.loads((shipped / "cardboard_box.json").read_bytes()),
+                         {"model": {**box, "property": "mekanism:box_has_contents"}})
+        self.assertEqual(json.loads((shipped / "configurator.json").read_bytes()),
+                         {"model": {**tool, "property": "mekanism:configurator_mode"}})
+        self.assertEqual(json.loads((self.out / "mekanism_additions" / radio_path).read_bytes()),
+                         {"model": {**radio, "property": "mekanismadditions:walkie_data"}})
 
     def test_clay_and_separator_ship_with_exact_resources(self):
         # The use of #minecraft:water (fluid) and both output ids comes from

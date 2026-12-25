@@ -94,7 +94,7 @@ pub(crate) fn register(event: &mut RegisterCommandsEvent<'_>, services: &Command
     let add_location = manager.clone();
     event
         .commands
-        .push(magnitude_command("add", " [location:vec3]").executes(
+        .push(magnitude_command("add", " <location:vec3>").executes(
             move |host, source, command| {
                 require_op(source)?;
                 let magnitude = magnitude(command)?;
@@ -103,15 +103,15 @@ pub(crate) fn register(event: &mut RegisterCommandsEvent<'_>, services: &Command
         ));
     let add_dimension = manager.clone();
     event.commands.push(
-        magnitude_command("add", " [location:vec3] [dimension]").executes(
+        magnitude_command("add", " <location:vec3> <dimension:dimension>").executes(
             move |host, source, command| {
                 require_op(source)?;
                 let magnitude = magnitude(command)?;
-                let dimension = match command.argument("dimension") {
-                    Some(CommandArgumentValue::Dimension(level)) => Some(*level),
-                    _ => None,
+                let Some(CommandArgumentValue::Dimension(level)) = command.argument("dimension")
+                else {
+                    return Err(crate::command::missing_argument("dimension"));
                 };
-                add_at(host, command, &add_dimension, magnitude, dimension)
+                add_at(host, command, &add_dimension, magnitude, Some(*level))
             },
         ),
     );
@@ -120,14 +120,14 @@ pub(crate) fn register(event: &mut RegisterCommandsEvent<'_>, services: &Command
     event
         .commands
         .push(
-            magnitude_command("addEntity", "").executes(move |host, source, command| {
+            magnitude_command("addentity", "").executes(move |host, source, command| {
                 require_op(source)?;
                 add_entity(host, command, &add_self)
             }),
         );
     let add_others = manager.clone();
     event.commands.push(
-        magnitude_command("addEntity <targets:entities>", "").executes(
+        magnitude_command("addentity <targets:entities>", "").executes(
             move |host, source, command| {
                 require_op(source)?;
                 add_entities(host, command, &add_others)
@@ -146,7 +146,7 @@ pub(crate) fn register(event: &mut RegisterCommandsEvent<'_>, services: &Command
         );
     let get_location = manager.clone();
     event.commands.push(
-        Command::op("mek radiation get [location:vec3]", OP_LEVEL).executes(
+        Command::op("mek radiation get <location:vec3>", OP_LEVEL).executes(
             move |host, source, command| {
                 require_op(source)?;
                 get_level(host, command, &get_location, None)
@@ -155,16 +155,17 @@ pub(crate) fn register(event: &mut RegisterCommandsEvent<'_>, services: &Command
     );
     let get_dimension = manager.clone();
     event.commands.push(
-        Command::op("mek radiation get [location:vec3] [dimension]", OP_LEVEL).executes(
-            move |host, source, command| {
-                require_op(source)?;
-                let dimension = match command.argument("dimension") {
-                    Some(CommandArgumentValue::Dimension(level)) => Some(*level),
-                    _ => None,
-                };
-                get_level(host, command, &get_dimension, dimension)
-            },
-        ),
+        Command::op(
+            "mek radiation get <location:vec3> <dimension:dimension>",
+            OP_LEVEL,
+        )
+        .executes(move |host, source, command| {
+            require_op(source)?;
+            let Some(CommandArgumentValue::Dimension(level)) = command.argument("dimension") else {
+                return Err(crate::command::missing_argument("dimension"));
+            };
+            get_level(host, command, &get_dimension, Some(*level))
+        }),
     );
 
     let heal = manager.clone();
@@ -206,7 +207,7 @@ pub(crate) fn register(event: &mut RegisterCommandsEvent<'_>, services: &Command
     event
         .commands
         .push(
-            Command::op("mek radiation removeAll", OP_LEVEL).executes(move |host, source, _| {
+            Command::op("mek radiation removeall", OP_LEVEL).executes(move |host, source, _| {
                 require_op(source)?;
                 manager.clear_sources(host);
                 feedback(
@@ -311,7 +312,7 @@ fn add_at(
     Ok(return_level(magnitude))
 }
 
-/// `/mek radiation addEntity <magnitude>`: radiate the executing player (`:91-105`).
+/// `/mek radiation addentity <magnitude>`: radiate the executing player (`:91-105`).
 fn add_entity(
     host: &mut dyn ServerHost,
     command: &CommandInvocation,
@@ -342,7 +343,7 @@ fn add_entity(
     Ok(return_level(magnitude))
 }
 
-/// `/mek radiation addEntity <targets> <magnitude>` (`:106-124`).
+/// `/mek radiation addentity <targets> <magnitude>` (`:106-124`).
 fn add_entities(
     host: &mut dyn ServerHost,
     command: &CommandInvocation,

@@ -170,6 +170,32 @@ impl Hooks for Additions {
         registration::register_component_types(context, event);
     }
 
+    /// Select the channel model using the same codec as the live walkie-talkie stack.
+    fn register_select_item_model_property(
+        &self,
+        _context: &RegistrationContext,
+        event: &mut mod_api::RegisterSelectItemModelPropertyEvent<'_>,
+    ) {
+        use mekanism_additions::walkie_talkie::{WALKIE_DATA_COMPONENT, WalkieDataComponent};
+        use mod_api::Component as _;
+        event.register(
+            mod_api::Identifier::parse(WALKIE_DATA_COMPONENT).expect("valid walkie component id"),
+            |_config| {
+                Ok((
+                    |when: &mod_api::Tag| {
+                        WalkieDataComponent
+                            .decode(when)
+                            .ok_or_else(|| "invalid walkie channel or running flag".to_owned())
+                    },
+                    |_host: &dyn mod_api::ClientHost,
+                     input: &mod_api::ItemModelPropertyInput<'_>| {
+                        input.stack.get(&WalkieDataComponent)
+                    },
+                ))
+            },
+        );
+    }
+
     /// `AdditionsClientRegistration.registerRenderers`: the babies', the balloon's and the TNT's.
     fn register_entity_renderers(
         &self,

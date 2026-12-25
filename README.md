@@ -19,6 +19,14 @@ Across all four modules combined: **499** blocks, **287** standalone items, **47
 
 ---
 
+## Radiation commands
+
+Sunrise requires lowercase command words. Use `/mek radiation addentity <magnitude>` for yourself or `/mek radiation addentity <targets> <magnitude>` for selected entities. Use `/mek radiation removeall` to clear radiation sources. Mekanism on Java spells these subcommands `addEntity` and `removeAll`.
+
+Both `/mek radiation add <magnitude>` and `/mek radiation get` default to the command source’s position and dimension. Supply all three coordinates before an explicit dimension, as in `/mek radiation get 48 64 48 minecraft:the_nether`.
+
+---
+
 ## Upstream Sunrise Status
 
 This branch targets the [Sunrise development integration](https://github.com/Solenopsisbot/sunrise/commit/dba4067fc1b5eb747883897433668b8b28e8e5dc) for Minecraft 26.3. All four native manifests pin the same build. The source workspace includes the four modules and can run them together. The unsigned development archives still need SDK packaging work before a launcher release.

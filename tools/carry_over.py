@@ -255,11 +255,14 @@ SUPPORTED_ITEM_TINT_SOURCES = frozenset({
 # (`crates/mekanism/src/client_models.rs`, P54).
 SUPPORTED_ITEM_CONDITIONAL_PROPERTIES = frozenset({
     "mekanism:config_card",
+    "mekanism:box_has_contents",
 })
 # Select item model properties registered via `Hooks::register_select_item_model_property`
 # (`crates/mekanism/src/client_models.rs`, P54).
 SUPPORTED_ITEM_SELECT_PROPERTIES = frozenset({
     "mekanism:crafting_formula",
+    "mekanism:configurator_mode",
+    "mekanismadditions:walkie_data",
     "mekanism:client_radiation",
 })
 # Range-dispatch item model properties registered via `Hooks::register_range_select_item_model_property`.
@@ -512,6 +515,32 @@ def model_references(data):
                 yield from walk(child)
 
     yield from walk(data)
+
+
+SELECT_COMPONENTS = {
+    "assets/mekanism/items/configurator.json": "mekanism:configurator_mode",
+    "assets/mekanismadditions/items/walkie_talkie.json": "mekanismadditions:walkie_data",
+}
+
+
+def bind_component_property(rel, payload):
+    """Sunrise's vanilla property codecs only accept vanilla component IDs."""
+    if rel != "assets/mekanism/items/cardboard_box.json" and rel not in SELECT_COMPONENTS:
+        return payload
+    data = json.loads(payload)
+    node = data["model"]
+    match node:
+        case {"type": "minecraft:condition", "property": "minecraft:has_component",
+              "component": "mekanism:block_data", "ignore_default": True} if rel.endswith("/cardboard_box.json"):
+            node["property"] = "mekanism:box_has_contents"
+            del node["ignore_default"]
+        case {"type": "minecraft:select", "property": "minecraft:component",
+              "component": str() as component} if component == SELECT_COMPONENTS.get(rel):
+            node["property"] = node["component"]
+        case _:
+            return payload
+    del node["component"]
+    return json.dumps(data, indent=2, ensure_ascii=False).encode()
 
 
 def item_model_issues(data):
@@ -1692,6 +1721,11 @@ class Carry:
                 bucket, reason = "needs_code", withheld_worldgen[key]
             if bucket == "assets" and key in withheld_assets:
                 bucket, reason = "needs_code", withheld_assets[key]
+            if bucket == "assets" and kind == "assets/items":
+                bound = bind_component_property(rel, payload)
+                if bound != payload:
+                    self.changed.append((rel, "bound item model to a native Mekanism property"))
+                    payload = bound
             if bucket == "data" and kind == "data/tags/mekanism/chemical":
                 _, ns, _, path = rel_kind(rel)
                 name = ns + ":" + path.removeprefix("mekanism/chemical/").removesuffix(".json")
