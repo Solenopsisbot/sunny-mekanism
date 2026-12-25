@@ -100,6 +100,49 @@ class _CarryFixture(unittest.TestCase):
 
 
 class PackageCarryTest(_CarryFixture):
+    def test_required_addon_tag_layers_follow_their_packages(self):
+        generators = "mekanism_generators"
+        additions = "mekanism_additions"
+        fixtures = [
+            ("data_component_type", "config/clearable", ["mekanism:heat"],
+             [(generators, ["mekanismgenerators:fission_logic"]),
+              (additions, ["mekanismadditions:walkie_data"])]),
+        ]
+        for registry in ("block", "item"):
+            fixtures.extend([
+                (registry, "structures/common", ["mekanism:structural_glass"],
+                 [(generators, ["mekanismgenerators:reactor_glass"])]),
+                (registry, "structures", ["#mekanism:structures/tank", "#mekanism:structures/matrix"],
+                 [(generators, ["#mekanismgenerators:structures/turbine",
+                                "#mekanismgenerators:structures/reactors"])]),
+            ])
+        for registry, path, base, layers in fixtures:
+            rel = f"data/mekanism/tags/{registry}/{path}.json"
+            self.write(self.core, rel, {"values": base})
+            for source, members in layers:
+                root = self.core.parent / source.replace("_", "")
+                self.write(root, rel, {"values": members})
+        self.package()
+
+        for registry, path, base, layers in fixtures:
+            parent = self.out / "mekanism" / f"data/mekanism/tags/{registry}/{path}.json"
+            result = json.loads(parent.read_bytes())["values"]
+            self.assertEqual(result[:len(base)], base)
+            self.assertEqual(len(result), len(base) + len(layers))
+            for ref, (module, expected) in zip(result[len(base):], layers):
+                self.assertTrue(ref.startswith("#c:"))
+                shared = f"data/c/tags/{registry}/{ref[3:]}.json"
+                self.assertEqual(json.loads((self.out / "mekanism" / shared).read_bytes()),
+                                 {"values": []})
+                self.assertEqual(json.loads((self.out / module / shared).read_bytes()),
+                                 {"values": expected})
+
+    def test_addon_tag_replacement_cannot_be_moved_into_a_nested_tag(self):
+        self.write(self.core.parent / "mekanismgenerators", "data/mekanism/tags/block/structures.json",
+                   {"replace": True, "values": []})
+        with self.assertRaisesRegex(ValueError, "expected an additive tag layer"):
+            self.package()
+
     def test_miner_holidays_preserve_rotation_and_require_every_model(self):
         path = "assets/mekanism/blockstates/digital_miner.json"
         offline = {"model": "minecraft:block/stone", "y": 90}

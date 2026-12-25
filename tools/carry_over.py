@@ -1847,6 +1847,42 @@ class Carry:
         else:
             self.record(source_mod, mod, bucket, rel, kind, reason, warnings)
 
+    def split_addon_tags(self, groups):
+        """Keep additive native tag contributions in the packages that provide them.
+
+        Addons cannot write data/mekanism directly. TagLayers binds empty tags and
+        appends shared c: layers, so a required reference at the original position
+        expands to nothing without the addon and fails if a loaded member is missing.
+        Custom chemical/upgrade tags have a separate resolver.
+        """
+        for (owner, rel), entries in list(groups.items()):
+            if owner != "mekanism" or not rel.startswith("data/mekanism/tags/"):
+                continue
+            for index, entry in enumerate(entries):
+                source, _, bucket, kind, _, payload, _, warnings = entry
+                if source == owner or bucket != "data" or kind not in (
+                        "data/tags/block", "data/tags/item", "data/tags/data_component_type"):
+                    continue
+                tag = json.loads(payload)
+                if (not isinstance(tag, dict) or set(tag) != {"values"}
+                        or not isinstance(tag["values"], list)
+                        or any(isinstance(v, dict) and v.get("remove") for v in tag["values"])):
+                    raise ValueError(f"{source}: expected an additive tag layer for {rel}")
+                registry, path = rel.removeprefix("data/mekanism/tags/").split("/", 1)
+                name = f"mekanism/{source}/{path}"
+                shared = f"data/c/tags/{registry}/{name}"
+                if any((mod, shared) in groups for mod in MODULES):
+                    raise ValueError(f"conflicting addon tag layer: {shared}")
+                ref = "#c:" + name.removesuffix(".json")
+                note = f"layered {source}'s contribution to {rel} through {ref}"
+                groups[owner, shared] = [(owner, owner, bucket, kind, shared,
+                                          b'{"values":[]}\n', note, [])]
+                groups[source, shared] = [(source, source, bucket, kind, shared,
+                                           payload, note, warnings)]
+                entries[index] = (owner, owner, bucket, kind, rel,
+                                  json.dumps({"values": [ref]}).encode(), note, [])
+                self.changed.append((rel, note))
+
     def flush(self):
         """Emit the buffered files, merging paths several source modules wrote.
 
@@ -1863,6 +1899,7 @@ class Carry:
                     self.record(entry[0], entry[1], None, entry[4], entry[3],
                                 "overridden by the native crate's authored file", [])
                 groups[key] = entries[-1:]
+        self.split_addon_tags(groups)
         expand_trimmed_armor(groups, self.changed)
         expand_miner_holidays(groups, self.changed)
         withheld_providers = withheld_int_providers(groups)
