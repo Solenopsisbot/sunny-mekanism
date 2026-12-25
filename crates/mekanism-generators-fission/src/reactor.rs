@@ -1750,7 +1750,7 @@ pub(crate) mod p49_tests {
 
     mod_api::impl_host_areas!(
         FissionTestHost,
-        except(block_entities, keys, mod_state, players)
+        except(block_entities, config, entities, keys, mod_state, players)
     );
     mod_api::impl_backend_areas!(
         FissionTestHost,
@@ -1775,6 +1775,18 @@ pub(crate) mod p49_tests {
             player_messages
         )
     );
+
+    impl ConfigHost for FissionTestHost {
+        fn dimension(&self) -> &'static str {
+            self.fake.level.level().dimension_id()
+        }
+    }
+
+    impl EntitiesHost for FissionTestHost {
+        fn level(&self, dimension: &str) -> Option<LevelRef> {
+            EntitiesHost::level(&self.fake, dimension)
+        }
+    }
 
     impl BlockEntitiesHost for FissionTestHost {
         fn block_entity(&self, level: LevelRef, pos: [i32; 3]) -> Option<BlockEntityRef> {
@@ -1849,6 +1861,10 @@ pub(crate) mod p49_tests {
     }
 
     impl LevelBlockUpdatesBackend for FissionTestHost {
+        fn transaction_abort_epoch(&self) -> u64 {
+            <FakeHost as LevelBlockUpdatesBackend>::transaction_abort_epoch(&self.fake)
+        }
+
         fn level_capability_generation(&self, level: LevelRef, pos: [i32; 3]) -> Option<u64> {
             <FakeHost as LevelBlockUpdatesBackend>::level_capability_generation(
                 &self.fake, level, pos,

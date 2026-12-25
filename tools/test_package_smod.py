@@ -51,6 +51,13 @@ class PackageSmodTests(unittest.TestCase):
                     self.assertEqual(names, sorted(names), f"{mod_id}: zip entries must be sorted")
                     self.assertIn("sunrise-mod.toml", names)
                     self.assertIn("Cargo.toml", names)
+                    lock = zf.read("Cargo.lock")
+                    self.assertEqual(lock, (package_smod.REPO / "Cargo.lock").read_bytes())
+                    pins = {
+                        pkg["name"] for pkg in tomllib.loads(lock.decode())["package"]
+                        if pkg.get("source") == "registry+https://github.com/rust-lang/crates.io-index"
+                        and pkg.get("checksum")
+                    }
                     self.assertIn("src/lib.rs", names)
                     self.assertIn("icon.png", names)
                     self.assertIn("LICENSE", names)
@@ -85,6 +92,13 @@ class PackageSmodTests(unittest.TestCase):
                         self.assertNotIn("replace", cargo, f"{mod_id}:{cargo_rel}")
                         self.assertEqual(cargo["package"]["edition"], "2024")
                         self.assertEqual(cargo["package"]["license"], "MIT")
+
+                        for section in ("dependencies", "build-dependencies"):
+                            for key, dep in cargo.get(section, {}).items():
+                                if isinstance(dep, dict) and "path" in dep:
+                                    continue
+                                name = dep.get("package", key) if isinstance(dep, dict) else key
+                                self.assertIn(name, pins, f"{mod_id}: missing registry pin for {name}")
 
                         deps = cargo.get("dependencies", {})
                         if "sunrise-mod-api" in deps:
@@ -154,6 +168,20 @@ class PackageSmodTests(unittest.TestCase):
                 self.assertIn("assets/mekanism/lang/en_us.json", zf.namelist())
                 self.assertIn("data/c/tags/item/ingots.json", zf.namelist())
                 self.assertIn("data/mekanism/sunrise/menu/crusher.json", zf.namelist())
+
+    def test_refuses_symlinked_workspace_lock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            spec = package_smod.MODULES["mekanism"]
+            root = repo / "crates" / spec.crate_dir
+            root.mkdir(parents=True)
+            (root / "sunrise-mod.toml").write_bytes(
+                (package_smod.REPO / "crates" / spec.crate_dir / "sunrise-mod.toml").read_bytes()
+            )
+            (repo / "Cargo.toml").write_text("[workspace]\n")
+            (repo / "Cargo.lock").symlink_to(package_smod.REPO / "Cargo.lock")
+            with self.assertRaisesRegex(ValueError, "regular workspace lockfile"):
+                package_smod.package_module(repo, spec, carried_root=None, out_dir=repo)
 
     def test_namespace_fence_rejects_foreign_namespace_assets(self):
         with self.assertRaises(ValueError):

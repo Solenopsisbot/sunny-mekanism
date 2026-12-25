@@ -3,6 +3,7 @@
 use super::*;
 use crate::{RadiationPackage, exposure::RadiationEntityHandler};
 use mekanism_api::radiation::capability::RadiationEntity;
+use mekanism_test_host::TestHost;
 use mod_api::prelude::{LivingHost, ModStateHost, PlayersHost};
 use mod_api::testing::{FakeHost, engine_platform, with_mods};
 use mod_api::{
@@ -64,8 +65,8 @@ fn a_refused_dose_attachment_returns_its_error_before_installing_the_manager() {
 fn removing_a_source_only_changes_the_named_level() {
     // RadiationManager.java:63-69,120-141,153-160. Each Level owns its table.
     with_manager(|manager| {
-        let mut host = FakeHost::new();
-        let overworld = host.level.level();
+        let mut host = TestHost::default();
+        let overworld = host.fake.level.level();
         let nether = LevelRef::new(overworld.epoch(), DimensionKey::NETHER);
         let pos = BlockPos::new(2, 64, 3);
         manager.radiate_pos(&mut host, overworld, pos, 2.0);
@@ -212,8 +213,8 @@ fn two_dimensions_at_the_same_coordinates_keep_independent_radiation_and_sources
 fn immutable_read_refuses_parked_level_explicitly_under_b9() {
     // B9 (docs/gaps/port-p59.md): immutable AttachmentKey::read addresses only the level in place.
     with_manager(|manager| {
-        let mut host = FakeHost::new();
-        let overworld = host.level.level();
+        let mut host = TestHost::default();
+        let overworld = host.fake.level.level();
         let nether = LevelRef::new(overworld.epoch(), DimensionKey::NETHER);
         let pos = BlockPos::new(3, 64, 7);
 

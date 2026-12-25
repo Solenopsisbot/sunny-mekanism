@@ -125,6 +125,11 @@ impl CraftingRecipeKind for ClearConfiguration {
         Ok("{}".into())
     }
 
+    // Mekanism inherits CustomRecipe.isSpecial for this serializer.
+    fn is_special(&self, _: &()) -> bool {
+        true
+    }
+
     fn matches(&self, context: &dyn LoopContext, _: &(), grid: CraftingGrid) -> bool {
         matches!(FACTS.read(context).result(grid), Ok(Some(_)))
     }
@@ -250,6 +255,7 @@ pub(super) mod tests {
         );
         let recipe = ClearConfiguration;
         recipe.decode("{}").unwrap();
+        assert!(recipe.is_special(&()));
         assert_eq!(recipe.write(&()).unwrap(), "{}");
         assert!(recipe.matches(&GridView, &(), single.clone()));
         assert_eq!(

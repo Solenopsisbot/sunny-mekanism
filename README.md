@@ -15,15 +15,15 @@ Ported from [Mekanism](https://github.com/mekanism/Mekanism) (MIT License, Copyr
 | `mekanismtools` | [`crates/mekanism-tools-mod`](crates/mekanism-tools-mod) | Vanilla + Mekanism material paxels, shields, tools, and armour sets (Bronze, Lapis Lazuli, Osmium, Refined Glowstone, Refined Obsidian, Steel) |
 | `mekanismadditions` | [`crates/mekanism-additions-mod`](crates/mekanism-additions-mod) | Balloons, plastic & glow blocks, obsidian TNT, walkie-talkie, and baby mobs |
 
-Across all four modules combined: **499** blocks, **287** standalone items, **476** block items, **178** block entity types, **11** entities, **120/120** shipped menus with registered client screens, **27** machine recipe types, **90** data components, **60** network payloads, **48** `/mek` commands, and **3,310** passing Rust unit/integration tests.
+Across all four modules combined: **499** blocks, **287** standalone items, **476** block items, **178** block entity types, **11** entities, **120/120** shipped menus with registered client screens, **27** machine recipe types, **90** data components, **60** network payloads, and **48** `/mek` commands.
 
 ---
 
 ## Upstream Sunrise Status
 
-This port targets Sunrise's native mod API for Minecraft 26.3. A set of upstream `mod-api/*` pull requests on [`sunrise-org/sunrise`](https://github.com/sunrise-org/sunrise) is currently in review/rollup; once those PRs land on Sunrise `main`, the `[native] sunrise` commit pin in all four `sunrise-mod.toml` manifests will be updated to that Sunrise release commit and published builds will target Sunrise's prebuilt SDK directly.
+This branch targets the [Sunrise development integration](https://github.com/Solenopsisbot/sunrise/commit/dba4067fc1b5eb747883897433668b8b28e8e5dc) for Minecraft 26.3. All four native manifests pin the same build. The source workspace includes the four modules and can run them together. The unsigned development archives still need SDK packaging work before a launcher release.
 
-See [docs/boundaries.md](docs/boundaries.md) for the exact disposition of upstream boundaries (`B1–B14`) and live headless PA verification coverage (**31/31** non-held PA family representatives verified end-to-end, including all 5/5 core multiblocks and 3/3 real two-client LAN multiplayer cases).
+See [the integration notes and remaining gaps](docs/boundaries.md) for the upstream changes and what has been verified in a live game.
 
 ---
 
@@ -32,14 +32,15 @@ See [docs/boundaries.md](docs/boundaries.md) for the exact disposition of upstre
 ### Prerequisites
 - Rust toolchain matching Sunrise's pinned version (edition 2024)
 - Python 3.12+
-- A local checkout of [`sunrise-org/sunrise`](https://github.com/sunrise-org/sunrise) (with the required `mod-api/*` PRs integrated until merged to `main`)
+- The matching Sunrise development checkout, obtained below
 - Optional, for regenerating carried MIT assets/data and cross-checking against Java: a local checkout of [`mekanism/Mekanism`](https://github.com/mekanism/Mekanism) branch `26.3` (`ae01d09a2753`)
 
 ### 1. Link Sunrise and enable git hooks
 
 ```sh
 git config core.hooksPath .githooks
-ln -s /path/to/sunrise sunrise
+git clone --single-branch --branch mekanism/dec25-integration https://github.com/Solenopsisbot/sunrise.git sunrise
+git -C sunrise checkout --detach dba4067fc1b5eb747883897433668b8b28e8e5dc
 ```
 
 ### 2. Run Rust & Python test suites
@@ -60,6 +61,9 @@ python3 -m unittest discover -s crates/mekanism/tests/pa -p 'test_*.py'
 Carried JSON/PNG/OGG resources from upstream Mekanism (MIT) are regenerated rather than committed to Git (see [docs/carry-over.md](docs/carry-over.md)):
 
 ```sh
+# Generate the item inventory for the four modules before carrying resources.
+mkdir -p target
+P10_INVENTORY="$PWD/target/registry-inventory.json" cargo test --locked -p mekanism --test registry_inventory
 # Point MEKANISM_SRC at a checkout of mekanism/Mekanism (26.3)
 MEKANISM_SRC=/path/to/Mekanism python3 tools/carry_over.py
 ```

@@ -36,7 +36,7 @@ from runner_source import ROOT, Case, discover  # noqa: E402
 from suite import (  # noqa: E402
     AUXILIARY_MENUS,
     FAMILY_ORDER,
-    HOLDER_MENU_BLOCKER,
+    INCOMPLETE_LIVE_EVIDENCE,
     JAVA_EXPECTED_VARIANTS,
     JAVA_ORACLE_REVISION,
     MENUS_DIR,
@@ -283,7 +283,7 @@ class StrictProductionGamePassGate(unittest.TestCase):
         # 1. No evidence -> pending (never pass), preserves exact engine blocker.
         pending = evaluate_production_game_tier("e1-clay", True, None)
         self.assertEqual(pending["status"], "pending")
-        self.assertEqual(pending["reason"], HOLDER_MENU_BLOCKER)
+        self.assertEqual(pending["reason"], INCOMPLETE_LIVE_EVIDENCE)
 
         # 2. Unattempted evidence -> pending (never pass).
         unattempted = evaluate_production_game_tier(

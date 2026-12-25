@@ -22,4 +22,4 @@ mekanism = "=10.8.0"
 # required upstream `mod-api/*` pull requests land on Sunrise `main`.
 [native]
 game = "26.3"
-sunrise = "092a117c9a8f64f5aa4b960e796ff1163a788a71"
+sunrise = "dba4067fc1b5eb747883897433668b8b28e8e5dc"

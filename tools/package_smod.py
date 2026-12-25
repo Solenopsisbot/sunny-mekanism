@@ -5,6 +5,7 @@ Each `.smod` is a deterministic zip containing:
   - `sunrise-mod.toml` (validated manifest, optional `--sunrise-commit` pin override)
   - `icon.png` (96x96 MIT Mekanism icon, <= 256 KiB)
   - `LICENSE` (MIT license with upstream Mekanism attribution)
+  - `Cargo.lock` (workspace registry pins for Sunrise native builds)
   - `Cargo.toml` + `src/**` for the root mod crate, rewritten for Sunrise's native SDK:
       * `[workspace]` inheritance (`edition.workspace`, `license.workspace`) expanded
       * `sunrise-mod-api` path rewritten to `.sunrise/sdk/api/crates/sunrise-mod-api`
@@ -391,6 +392,14 @@ def package_module(
     workspace_defaults = workspace_package_defaults(repo)
     files: dict[str, bytes] = {}
     files["sunrise-mod.toml"] = manifest_text.encode("utf-8")
+
+    # Sunrise reads registry pins from each bundle before resolving the install set.
+    # Its registry plan ignores local workspace records and prefers compatible SDK pins.
+    lock = repo / "Cargo.lock"
+    if lock.is_symlink() or not lock.is_file():
+        raise ValueError(f"{lock}: expected a regular workspace lockfile")
+    files["Cargo.lock"] = lock.read_bytes()
+    tomllib.loads(files["Cargo.lock"].decode("utf-8"))
 
     icon_path = crate_root / "icon.png"
     if not icon_path.is_file():

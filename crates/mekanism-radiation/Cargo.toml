@@ -18,4 +18,5 @@ mekanism-helpers = { path = "../mekanism-helpers" }
 mekanism-config = { path = "../mekanism-config" }
 
 [dev-dependencies]
+mekanism-test-host = { path = "../mekanism-test-host" }
 sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api", features = ["testing", "engine-test-platform"] }

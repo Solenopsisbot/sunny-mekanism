@@ -1394,8 +1394,8 @@ mod fuse_tests {
                 delta: [f64; 3],
                 _: mod_api::MoveCause,
             ) -> Result<[f64; 3], mod_api::MoveWriteError> {
-                for i in 0..3 {
-                    self.entity_pos[i] += delta[i];
+                for (axis, step) in self.entity_pos.iter_mut().zip(delta) {
+                    *axis += step;
                 }
                 Ok(delta)
             }

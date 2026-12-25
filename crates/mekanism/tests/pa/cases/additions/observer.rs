@@ -17,7 +17,7 @@
 //!      `dispatch_use_on` & `dispatch_use_item`, survival vs creative consumption, real Sunrise
 //!      `sunrise:attachments` NBT save/reopen persistence, unloaded-chunk latch preservation vs
 //!      loaded-air release via `dispatch_general_entity_tick`, client tint & model distinction via
-//!      real `register_render_state_modifiers` + `register_entity_renderers` + `model_baking_completed`,
+//!      real `register_entity_renderers` + `model_baking_completed`,
 //!      and B4/B12 boundaries (`pick_item == None`, walkie-talkie voice service disabled).
 //!   3. All 7 registered baby mob IDs (`AdditionsEntityTypes.java:65-73`, P33, P62): `finalize_spawn`
 //!      scaled attributes, `entity_size` baby dimensions, `living_experience_drop` 2.5x XP,
@@ -137,13 +137,12 @@ mod tests {
     use mod_api::{
         AttachmentHolder, AttributeModifier, AttributeOperation, BlockEntityDrawContext, BlockHit,
         ClientHost, Compound, Difficulty, EntityLayers, EntityRef, EntityRenderLayer,
-        EntityRenderState, EntityRenderStateModifier, EntityRendererRegistry, EntityServerAccess,
-        EntityServerScope, EntitySubjectView, EntityTypeKey, EquipmentSlot, GameMode, Hand, Host,
-        Identifier, InteractionResult, ItemStack, JavaString, LayerTarget, MobRef, ModEntry,
-        ModelError, ModelPart, ModelRef, Mods, PathType, PlayerModel, Pose, ProjectileRef,
-        RegistrationContext, RenderAssets, RenderStateModifiers, ResidentGeneralEntity,
-        SpawnReason, StockLayer, StockLayerDraw, Tag, Text, UnspawnedMobEditor, UnspawnedMobError,
-        UnspawnedMobRead, UnspawnedMobWrite,
+        EntityRenderState, EntityRendererRegistry, EntityServerAccess, EntityServerScope,
+        EntitySubjectView, EntityTypeKey, EquipmentSlot, GameMode, Hand, Host, Identifier,
+        InteractionResult, ItemStack, JavaString, LayerTarget, MobRef, ModEntry, ModelError,
+        ModelPart, ModelRef, Mods, PathType, PlayerModel, Pose, ProjectileRef, RegistrationContext,
+        RenderAssets, ResidentGeneralEntity, SpawnReason, StockLayer, StockLayerDraw, Tag, Text,
+        UnspawnedMobEditor, UnspawnedMobError, UnspawnedMobRead, UnspawnedMobWrite,
     };
     use std::collections::{BTreeMap, BTreeSet};
     use std::sync::{Arc, Mutex};
@@ -767,8 +766,7 @@ mod tests {
                 Some(&Tag::String(JavaString::from("dark_red")))
             );
 
-            // Client render path: register modifier + renderers + bake standalone models, then run
-            // real `BalloonStateModifier::modify` + `BalloonRenderer::submit` on both balloons.
+            // General entity renderers receive the synced snapshot directly.
             let mut renderers = EntityRendererRegistry::default();
             mod_api::dispatch_register_entity_renderers(&RegistrationContext::new(), |listen| {
                 renderers.register_listener(listen);
@@ -777,31 +775,6 @@ mod tests {
             let (_, balloon_renderer) = renderers
                 .get("mekanismadditions:balloon")
                 .expect("balloon renderer registered");
-
-            #[derive(Default)]
-            struct CapturedModifiers {
-                balloon: Option<Arc<dyn EntityRenderStateModifier>>,
-            }
-            impl RenderStateModifiers for CapturedModifiers {
-                fn register(
-                    &mut self,
-                    target: LayerTarget,
-                    modifier: Arc<dyn EntityRenderStateModifier>,
-                ) -> Result<(), String> {
-                    if target == LayerTarget::Entity("mekanismadditions:balloon".into()) {
-                        self.balloon = Some(modifier);
-                    }
-                    Ok(())
-                }
-            }
-            let mut modifiers = CapturedModifiers::default();
-            mod_api::dispatch_register_render_state_modifiers(
-                &RegistrationContext::new(),
-                |listen| {
-                    assert!(listen(&mut modifiers));
-                },
-            );
-            let balloon_modifier = modifiers.balloon.expect("balloon modifier registered");
 
             let latched_model = model_ref(11);
             let free_model = model_ref(22);
@@ -815,7 +788,7 @@ mod tests {
             });
 
             let render_balloon = |nbt: &Compound| {
-                let mut state: EntityRenderState = built::EntityRenderState {
+                let state: EntityRenderState = built::EntityRenderState {
                     id: 1,
                     partial: 0.0,
                     age: 0.0,
@@ -838,7 +811,6 @@ mod tests {
                     equipment: None,
                 }
                 .into();
-                balloon_modifier.modify(&client_host, None, &mut state);
                 let mut draw = BalloonRecordingDraw {
                     light: 0x0000_0050,
                     ..Default::default()
@@ -850,6 +822,12 @@ mod tests {
             };
 
             let dark_red_draw = render_balloon(&dark_red_nbt);
+            // The same entity gets a new snapshot when its anchor breaks. Only the key
+            // may be cached across frames, so the model changes while the tint survives.
+            let released = render_balloon(&after_broken);
+            assert_eq!(released.models.len(), 1);
+            assert_eq!(released.models[0].0, free_model);
+            assert_eq!(released.models[0].1, EnumColor::DarkRed.packed_color());
             let aqua_draw = render_balloon(&aqua_nbt);
             assert_eq!(dark_red_draw.models.len(), 1);
             assert_eq!(aqua_draw.models.len(), 1);

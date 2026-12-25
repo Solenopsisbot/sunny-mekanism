@@ -1189,6 +1189,7 @@ mod tests {
         let _serial = crate::server::RUNTIME_TEST_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
+        clear_turbine_runtime();
         // Oracle: TileEntityTurbineRotor.java:83-148,199-219; BlockTurbineRotor.java:33-71;
         // RenderIndustrialTurbine.java:55-62.
         struct RotorFixture;
@@ -1436,6 +1437,7 @@ mod tests {
         let _serial = crate::server::RUNTIME_TEST_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
+        clear_turbine_runtime();
         // Oracle: TurbineValidator.java:57-102,156-165; TurbineMultiblockData.java:146-202,209-288;
         // TileEntityTurbineValve.java:32-39; TileEntityTurbineVent.java:31-33.
         // 5×6×5 turbine, 2 stacked rotors (2 + 1 = 3 blades), 1 coil, 1 condenser, 1 valve, 1 vent.

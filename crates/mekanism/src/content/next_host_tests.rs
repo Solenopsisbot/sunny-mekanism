@@ -173,7 +173,8 @@ fn check_packet(host: &TestHost, index: usize, player: PlayerRef, expected: &[(i
     assert_eq!(record.player, player);
     assert_eq!(record.id.0, "mekanism:update_container");
     let packet = mod_api::wire::Reader::decode::<UpdateContainer>(&record.bytes).unwrap();
-    assert_eq!(packet.menu, mod_api::__private::game::menu_opening(1, 1));
+    let opened = host.fake.menus.for_player(player).unwrap();
+    assert_eq!(Some(packet.menu), opened.menu.opening(host));
     let data: Vec<_> = packet
         .data
         .into_iter()

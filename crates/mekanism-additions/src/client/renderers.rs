@@ -22,8 +22,9 @@
 
 use crate::{
     BabyType,
+    balloon::BalloonState,
     client::{
-        balloon::{BALLOON_VISUAL, BLOCK_LIGHT_BITS, MODEL_OFFSET},
+        balloon::{BLOCK_LIGHT_BITS, BalloonVisual, MODEL_OFFSET},
         layers::NO_TINT,
         models, pose,
     },
@@ -123,7 +124,41 @@ impl EntityRenderer for BabyRenderer {
 
 /// `BalloonRenderer`: the balloon's standalone model at the entity's position, tinted by its
 /// colour.
-pub struct BalloonRenderer;
+pub struct BalloonRenderer {
+    key: fn() -> Option<mod_api::AttachmentKey<BalloonState>>,
+    cached: std::sync::OnceLock<mod_api::AttachmentKey<BalloonState>>,
+}
+
+impl BalloonRenderer {
+    /// Renderer registration can precede attachment registration. Cache only a resolved key.
+    pub fn new(key: fn() -> Option<mod_api::AttachmentKey<BalloonState>>) -> Self {
+        Self {
+            key,
+            cached: std::sync::OnceLock::new(),
+        }
+    }
+
+    fn visual(&self, entity: &EntityRenderState) -> Result<BalloonVisual, String> {
+        let Some(snapshot) = &entity.attachments else {
+            return Ok(BalloonVisual::default());
+        };
+        let key = match self.cached.get() {
+            Some(key) => key,
+            None => {
+                let Some(key) = (self.key)() else {
+                    return Ok(BalloonVisual::default());
+                };
+                self.cached.get_or_init(|| key)
+            }
+        };
+        snapshot
+            .get(key)
+            .map(|state| state.map(BalloonVisual::of).unwrap_or_default())
+            .map_err(|error| {
+                format!("mekanismadditions: reading a balloon's synced state: {error:?}")
+            })
+    }
+}
 
 impl EntityRenderer for BalloonRenderer {
     fn submit(
@@ -131,10 +166,7 @@ impl EntityRenderer for BalloonRenderer {
         entity: &EntityRenderState,
         draw: &mut dyn BlockEntityDrawContext,
     ) -> Result<(), String> {
-        let visual = entity
-            .render_data(&BALLOON_VISUAL)
-            .copied()
-            .unwrap_or_default();
+        let visual = self.visual(entity)?;
         let frame = crate::client::balloon::BalloonFrame::extract(&visual);
         let models = models::models();
         let Some(model) = models.balloon(frame.latched) else {

@@ -9,33 +9,26 @@
 //! | `EntityRenderersEvent.RegisterRenderers` | [`register_entity_renderers`]: three babies' and four more renderers, the balloon's and the TNT's | `Hooks::register_entity_renderers` |
 //! | `EntityRenderersEvent.RegisterLayerDefinitions` | [`register_layer_definitions`]: `BabyModelLayers`' seven main layers and the creeper's power shell | `Hooks::register_layer_definitions` |
 //! | `EntityRenderersEvent.AddLayers` | [`register_entity_layers`]: the creeper's power shell, the enderman's eyes and carried block | `Hooks::register_entity_layers` |
-//! | `RegisterRenderStateModifiersEvent` | [`register_render_state_modifiers`]: the balloon's colour and latches | `Hooks::register_render_state_modifiers` |
 //! | `ModelEvent.RegisterStandalone` | [`register_standalone_models`]: `AdditionsModelCache`'s two balloon models | `Hooks::standalone_models` |
 //! | `ModelEvent.BakingCompleted` | [`model_baking_completed`]: bake the babies' models, resolve the balloon's | `Hooks::model_baking_completed` |
 //! | `AdditionsKeyHandler.registerKeybindings` | package P71's | — |
 //! | `AdditionsClientRegistration`'s block colours and client extensions | package P54's | — |
 //! | `AdditionsClient` (mod list entry, config screen) | nothing: a mod's display info and config screen are the launcher's | — |
 //!
-//! The entity data the two conditional layers and the balloon's colour ride on is the port's own
-//! yet: `docs/gaps/port-p33.md` records which synced fields the port still lacks.
+//! The balloon renderer reads colour and latches from the synced general entity attachment.
 
-use crate::LOG_TAG;
-use mekanism_additions::balloon::BalloonState;
-use mekanism_additions::client::balloon::BalloonStateModifier;
-use mekanism_additions::{client, ids};
+use mekanism_additions::{balloon::BalloonState, client};
 use mod_api::{
-    ClientHost, EntityRenderStateModifier, LayerTarget, ModelBakingCompletedEvent,
-    RegisterEntityLayersEvent, RegisterEntityRenderersEvent, RegisterLayerDefinitionsEvent,
-    RegisterRenderStateModifiersEvent, RegistrationContext, StandaloneModelsEvent,
+    ClientHost, ModelBakingCompletedEvent, RegisterEntityLayersEvent, RegisterEntityRenderersEvent,
+    RegisterLayerDefinitionsEvent, RegistrationContext, StandaloneModelsEvent,
 };
-use std::sync::Arc;
 
 /// `AdditionsClientRegistration.registerRenderers`.
 pub fn register_entity_renderers(
     context: &RegistrationContext,
     event: &mut RegisterEntityRenderersEvent<'_>,
 ) {
-    client::register_entity_renderers(context, event);
+    client::register_entity_renderers(context, event, balloon_state_key);
 }
 
 /// `AdditionsClientRegistration.registerLayer`.
@@ -67,26 +60,6 @@ pub fn model_baking_completed(host: &mut dyn ClientHost, event: &mut ModelBaking
     client::model_baking_completed(host, event);
 }
 
-/// `EntityBalloon`'s colour and latches for its renderer: Java has no
-/// `RegisterRenderStateModifiersEvent` listener for it (its colour rides the spawn data and its
-/// latches `SynchedEntityData`), so this is the port's one path from the synced attachment to the
-/// host-less renderer.
-pub fn register_render_state_modifiers(
-    _context: &RegistrationContext,
-    event: &mut RegisterRenderStateModifiersEvent<'_>,
-) {
-    let target = LayerTarget::Entity(ids::entity_id(ids::BALLOON_ENTITY_PATH));
-    let modifier: Arc<dyn EntityRenderStateModifier> =
-        Arc::new(BalloonStateModifier::new(balloon_state_key));
-    if let Err(error) = event.modifiers.register(target.clone(), modifier) {
-        log::error!(
-            "{LOG_TAG} the balloon render-state modifier was refused on {target:?}: {error}"
-        );
-    }
-}
-
-/// The balloon state's key, read lazily: the render-state modifier is registered at client startup
-/// and the module's registration (`crate::registration::register`) may run after it.
 fn balloon_state_key() -> Option<mod_api::AttachmentKey<BalloonState>> {
     crate::registration::package()
         .and_then(|package| package.installed())
@@ -99,9 +72,10 @@ mod tests {
     use mod_api::__private::game::RegistrationContextNew;
     use mod_api::testing::with_mods;
     use mod_api::{
-        EntityLayers, EntityRenderLayer, EntityRenderStateModifier, EntityRendererRegistry,
-        ModEntry, StockLayer,
+        EntityLayers, EntityRenderLayer, EntityRendererRegistry, LayerTarget, ModEntry, StockLayer,
     };
+
+    use std::sync::Arc;
 
     fn mods() -> mod_api::Mods {
         vec![ModEntry::new(crate::MODID, Box::new(crate::Additions))].into()
@@ -158,35 +132,6 @@ mod tests {
             layer: Arc<dyn EntityRenderLayer>,
         ) -> Result<(), String> {
             self.added.push((target, layer));
-            Ok(())
-        }
-    }
-
-    /// The render-state modifiers `register_render_state_modifiers` registers.
-    #[derive(Default)]
-    struct RecordedModifiers {
-        targets: Vec<LayerTarget>,
-    }
-
-    impl RecordedModifiers {
-        fn register_listener(
-            &mut self,
-            listen: &mut dyn FnMut(&mut dyn mod_api::RenderStateModifiers) -> bool,
-        ) {
-            let mut pending = RecordedModifiers::default();
-            if listen(&mut pending) {
-                self.targets.extend(pending.targets);
-            }
-        }
-    }
-
-    impl mod_api::RenderStateModifiers for RecordedModifiers {
-        fn register(
-            &mut self,
-            target: LayerTarget,
-            _: Arc<dyn EntityRenderStateModifier>,
-        ) -> Result<(), String> {
-            self.targets.push(target);
             Ok(())
         }
     }
@@ -300,21 +245,6 @@ mod tests {
                     "mekanismadditions:item/balloon_latched",
                     "mekanismadditions:item/balloon_free",
                 ]
-            );
-        });
-    }
-
-    #[test]
-    fn the_balloons_render_state_modifier_is_registered_on_its_type() {
-        with_mods(mods(), || {
-            let mut modifiers = RecordedModifiers::default();
-            mod_api::dispatch_register_render_state_modifiers(
-                &RegistrationContext::new(),
-                |listen| modifiers.register_listener(listen),
-            );
-            assert_eq!(
-                modifiers.targets,
-                [LayerTarget::Entity("mekanismadditions:balloon".to_string())]
             );
         });
     }

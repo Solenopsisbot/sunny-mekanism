@@ -336,6 +336,11 @@ impl CraftingRecipeKind for BinRecipe {
     fn write(&self, _: &()) -> Result<String, String> {
         Ok("{}".into())
     }
+    // Mekanism inherits CustomRecipe.isSpecial for this serializer.
+    fn is_special(&self, _: &()) -> bool {
+        true
+    }
+
     fn matches(&self, ctx: &dyn LoopContext, _: &(), grid: CraftingGrid) -> bool {
         self.craft(ctx, grid, &FACTS.read(ctx)).is_ok()
     }
@@ -425,6 +430,7 @@ mod tests {
         let basic = item("mekanism:basic_bin", 1);
         let recipe = BinRecipe::Extract;
         recipe.decode("{}").unwrap();
+        assert!(recipe.is_special(&()));
         for (patch, size) in [
             (Compound::new(), 64),
             (
@@ -480,6 +486,7 @@ mod tests {
         publish();
         let recipe = BinRecipe::Insert(|_| 4096);
         recipe.decode("{}").unwrap();
+        assert!(recipe.is_special(&()));
         let basic = item("mekanism:basic_bin", 1);
         let nearly_full = with(&basic, ITEMS, attachment(4095, Compound::new()));
         let cells = grid(vec![

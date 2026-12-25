@@ -22,8 +22,7 @@ For every variant, this driver:
    - `helper_unit`
    - `fixture_game`
    - `full_production_hook_game` (strict 4-gate pass rule: `server_marker`, `client_marker`,
-     `disk_rows_ok`, AND `second_process_reopen_ok` — never faked when upstream
-     `Holder::Menu` `MissingHolder` blocks live opens on pinned `port-integration@8d3bb1e17ab`).
+     `disk_rows_ok`, AND `second_process_reopen_ok`).
 4. Emits deterministic, byte-reproducible JSON and Markdown matrix reports recording exact
    `port_sha`, `sunrise_sha`, and `java_sha` along with per-family totals and exact
    failed/missing/pending case names.
@@ -39,23 +38,21 @@ import re
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+import tomllib
 from typing import Any
 
 PA_DIR = Path(__file__).resolve().parent
 if str(PA_DIR) not in sys.path:
     sys.path.insert(0, str(PA_DIR))
 
-from runner_source import MODS, ROOT, Case, discover, installed, stage_packages  # noqa: E402
+from runner_source import MODS, ROOT, Case, discover, installed, manifest, stage_packages  # noqa: E402
 
 MENUS_DIR = ROOT / "crates" / "mekanism" / "data" / "mekanism" / "sunrise" / "menu"
 
 JAVA_ORACLE_REVISION = "ae01d09a275377d697e466d54f9119dc809df32e"
-PINNED_SUNRISE_SHA = "8d3bb1e17abd740412eca8285e04cd582c0a63e0"
-HOLDER_MENU_BLOCKER = (
-    "Upstream Sunrise Holder::Menu MissingHolder blocker on port-integration@8d3bb1e17ab "
-    "(AttachmentKey::read falls through lent_attachment_slot into world_attachment_ref; "
-    "fixed in Sunrise PRs #7712/#7771, awaiting port-integration rebuild)"
-)
+PINNED_SUNRISE_SHA = tomllib.loads(manifest("mekanism").read_text())["native"]["sunrise"]
+INCOMPLETE_LIVE_EVIDENCE = "Live acceptance evidence is incomplete. See the per-case gates."
+
 
 ALLOWED_MENU_KEYS = frozenset({
     "slots",
@@ -1271,7 +1268,7 @@ def evaluate_production_game_tier(
     case_name: str,
     case_discovered: bool,
     evidence: ProductionGameEvidence | None,
-    default_blocker: str = HOLDER_MENU_BLOCKER,
+    default_blocker: str = INCOMPLETE_LIVE_EVIDENCE,
 ) -> dict[str, Any]:
     """Strict 4-gate evaluator for `full_production_hook_game`.
 
@@ -1658,7 +1655,7 @@ def build_matrix_report(
     return {
         "schema_version": 1,
         "shas": shas,
-        "blocker": None if all_prod_passed else HOLDER_MENU_BLOCKER,
+        "blocker": None if all_prod_passed else INCOMPLETE_LIVE_EVIDENCE,
         "java_source_check": java_source_check,
         "totals": {
             "expected_variants": len(JAVA_EXPECTED_VARIANTS),

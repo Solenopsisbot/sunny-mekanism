@@ -134,13 +134,12 @@ mod tests {
     };
     use mekanism_additions::BabyType;
     use mekanism_additions::balloon::BalloonState;
-    use mekanism_additions::client::balloon::{BALLOON_VISUAL, BalloonVisual};
     use mekanism_additions::client::layers::{
         BabyCreeperVisual, BabyEndermanVisual, CREEPER_POWER_TEXTURE, CREEPER_VISUAL,
         CreeperPowerLayer, ENDERMAN_EYES_TEXTURE, ENDERMAN_VISUAL, EndermanEyesLayer,
     };
     use mekanism_additions::client::models as additions_models;
-    use mekanism_additions::client::renderers::{BabyRenderer, BalloonRenderer, baby_texture};
+    use mekanism_additions::client::renderers::{BabyRenderer, baby_texture};
     use mekanism_api::color_map::SupportsColorMap;
     use mekanism_api::text::EnumColor;
     use mekanism_client::colors::ObjectColour;
@@ -852,6 +851,24 @@ mod tests {
     fn p83_models_additions_two_balloons_and_baby_mobs_draw_lists_and_reload() {
         let _lock = P83_MODELS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 
+        let additions_mods: mod_api::Mods = vec![mod_api::ModEntry::new(
+            mekanism_additions_mod::MODID,
+            Box::new(mekanism_additions_mod::Additions),
+        )]
+        .into();
+        mod_api::testing::with_registered_mods(additions_mods, check_additions_draws).unwrap();
+    }
+
+    fn check_additions_draws() {
+        use mod_api::__private::game::RegistrationContextNew;
+        let mut registry = mod_api::EntityRendererRegistry::default();
+        mod_api::dispatch_register_entity_renderers(
+            &mod_api::RegistrationContext::new(),
+            |listen| registry.register_listener(listen),
+        );
+        let renderers = registry.into_renderers();
+        let (_, balloon_renderer) = renderers.get("mekanismadditions:balloon").unwrap();
+
         struct MapRenderAssets(HashMap<String, ModelRef>);
         impl RenderAssets for MapRenderAssets {
             fn model(&self, id: &Identifier) -> Result<ModelRef, ModelError> {
@@ -912,15 +929,8 @@ mod tests {
         let free_m1 = model_ref(101);
         let latched_m1 = model_ref(102);
         let mut bake_host = make_host(free_m1, latched_m1);
-        let additions_mods: mod_api::Mods = vec![mod_api::ModEntry::new(
-            mekanism_additions_mod::MODID,
-            Box::new(mekanism_additions_mod::Additions),
-        )]
-        .into();
-        mod_api::testing::with_mods(additions_mods, || {
-            mod_api::dispatch_model_baking_completed(|listen| {
-                assert!(listen(&mut bake_host));
-            });
+        mod_api::dispatch_model_baking_completed(|listen| {
+            assert!(listen(&mut bake_host));
         });
 
         let make_entity_state = |id: u32, with_living: bool| -> EntityRenderState {
@@ -965,22 +975,23 @@ mod tests {
         };
 
         // Two contrasting Balloons: `dark_red` block-latched vs `aqua` free.
-        let mut dark_red_state = make_entity_state(1, false);
-        dark_red_state.set_render_data(
-            &BALLOON_VISUAL,
-            BalloonVisual::of(&BalloonState::on_block(EnumColor::DarkRed, [1, 64, 1])),
-        );
-        let mut aqua_state = make_entity_state(2, false);
-        aqua_state.set_render_data(
-            &BALLOON_VISUAL,
-            BalloonVisual::of(&BalloonState::free(EnumColor::Aqua)),
-        );
+        let balloon = |id, state: BalloonState| {
+            let mut entity = make_entity_state(id, false);
+            entity.attachments = Some(TestHost::capture_synced_entity_render_attachments(&[(
+                "mekanismadditions",
+                "balloon",
+                state.to_compound(),
+            )]));
+            entity
+        };
+        let dark_red_state = balloon(1, BalloonState::on_block(EnumColor::DarkRed, [1, 64, 1]));
+        let aqua_state = balloon(2, BalloonState::free(EnumColor::Aqua));
 
         let mut b_draw = BeDrawRecorder::default();
-        BalloonRenderer
+        balloon_renderer
             .submit(&dark_red_state, &mut b_draw)
             .expect("dark_red latched balloon submits");
-        BalloonRenderer
+        balloon_renderer
             .submit(&aqua_state, &mut b_draw)
             .expect("aqua free balloon submits");
         assert_eq!(b_draw.models.len(), 2);
@@ -1039,21 +1050,14 @@ mod tests {
         let free_m2 = model_ref(201);
         let latched_m2 = model_ref(202);
         let mut reload_host = make_host(free_m2, latched_m2);
-        let additions_mods: mod_api::Mods = vec![mod_api::ModEntry::new(
-            mekanism_additions_mod::MODID,
-            Box::new(mekanism_additions_mod::Additions),
-        )]
-        .into();
-        mod_api::testing::with_mods(additions_mods, || {
-            mod_api::dispatch_model_baking_completed(|listen| {
-                assert!(listen(&mut reload_host));
-            });
+        mod_api::dispatch_model_baking_completed(|listen| {
+            assert!(listen(&mut reload_host));
         });
         let mut b_reloaded = BeDrawRecorder::default();
-        BalloonRenderer
+        balloon_renderer
             .submit(&dark_red_state, &mut b_reloaded)
             .expect("reloaded latched balloon submits");
-        BalloonRenderer
+        balloon_renderer
             .submit(&aqua_state, &mut b_reloaded)
             .expect("reloaded free balloon submits");
         assert_eq!(b_reloaded.models[0].0, latched_m2);

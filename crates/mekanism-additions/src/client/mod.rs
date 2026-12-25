@@ -37,10 +37,13 @@ use std::sync::Arc;
 pub fn register_entity_renderers(
     _context: &RegistrationContext,
     event: &mut RegisterEntityRenderersEvent<'_>,
+    balloon_state_key: fn() -> Option<mod_api::AttachmentKey<crate::balloon::BalloonState>>,
 ) {
     for (id, plan) in renderers::render_plans() {
         let renderer: Arc<dyn EntityRenderer> = match plan {
-            renderers::RendererPlan::Balloon => Arc::new(renderers::BalloonRenderer),
+            renderers::RendererPlan::Balloon => {
+                Arc::new(renderers::BalloonRenderer::new(balloon_state_key))
+            }
             renderers::RendererPlan::ObsidianTnt => Arc::new(renderers::ObsidianTntRenderer),
             renderers::RendererPlan::Baby(baby) => Arc::new(renderers::BabyRenderer::new(baby)),
         };

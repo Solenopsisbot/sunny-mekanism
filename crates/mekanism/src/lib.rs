@@ -49,6 +49,25 @@ pub mod sorter;
 pub mod standalone;
 pub mod station;
 pub mod tank_interactions;
+/// Run a fixture that installs process-wide attachment keys in its own test process.
+#[cfg(test)]
+fn run_in_child(env_key: &str, body: impl FnOnce()) {
+    if std::env::var_os(env_key).is_none() {
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                std::thread::current().name().unwrap(),
+                "--nocapture",
+            ])
+            .env(env_key, "1")
+            .status()
+            .unwrap();
+        assert!(status.success(), "child test {env_key} failed");
+        return;
+    }
+    body();
+}
+
 #[cfg(test)]
 mod test_items;
 pub mod tier;

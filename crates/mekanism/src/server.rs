@@ -1333,22 +1333,7 @@ mod tests {
         });
     }
 
-    fn run_in_child(env_key: &str, body: impl FnOnce()) {
-        if std::env::var_os(env_key).is_none() {
-            let status = std::process::Command::new(std::env::current_exe().unwrap())
-                .args([
-                    "--exact",
-                    std::thread::current().name().unwrap(),
-                    "--nocapture",
-                ])
-                .env(env_key, "1")
-                .status()
-                .unwrap();
-            assert!(status.success(), "child test {env_key} failed");
-            return;
-        }
-        body();
-    }
+    use crate::run_in_child;
 
     fn install_machine(
         host: &mut mekanism_test_host::TestHost,

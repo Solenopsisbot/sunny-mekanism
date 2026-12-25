@@ -35,9 +35,11 @@ RUN=${RUN:-$ROOT/target/devrun}
 RESOURCES=${RESOURCES:-$ROOT/sunrise/.local/sunrise-client/26.3}
 GAME_DIR=${GAME_DIR:-$(mktemp -d)}
 : "${SUNRISE_HOME:=$(mktemp -d)}"
+: "${SUNRISE_LAUNCHER_HOME:=$(mktemp -d)}"
 : "${XDG_DATA_HOME:=$(mktemp -d)}"
 : "${XDG_CONFIG_HOME:=$(mktemp -d)}"
-export SUNRISE_HOME XDG_DATA_HOME XDG_CONFIG_HOME SUNRISE_NO_AUDIO=1
+export SUNRISE_HOME SUNRISE_LAUNCHER_HOME XDG_DATA_HOME XDG_CONFIG_HOME
+export SUNRISE_NO_AUDIO=1 SUNRISE_LAUNCHER_NO_SELF_UPDATE=1
 
 # Parse MODS (falling back to legacy MOD, then core-only `mekanism`).
 RAW_MODS=${MODS:-${MOD:-mekanism}}
@@ -130,7 +132,10 @@ for mod_id in "${SELECTED_MODS[@]}"; do
   carry_dir=$(mod_carry_dir "$mod_id")
   dest="$RUN/sunrise-native-mods/$mod_id"
   mkdir -p "$dest"
-  cp "$ROOT/crates/$crate_dir/sunrise-mod.toml" "$dest/"
+  # Package::read validates the native source layout even for a linked game.
+  source_dir="$ROOT/crates/$crate_dir"
+  cp "$source_dir/sunrise-mod.toml" "$source_dir/Cargo.toml" "$dest/"
+  cp -R "$source_dir/src" "$dest/"
   for dir in assets data; do
     if [ -d "$CARRIED/$carry_dir/$dir" ]; then
       cp -al "$CARRIED/$carry_dir/$dir" "$dest/"

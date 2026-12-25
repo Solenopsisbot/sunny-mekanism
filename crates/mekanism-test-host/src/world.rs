@@ -252,6 +252,10 @@ impl LevelWeatherBackend for TestHost {
     }
 }
 impl LevelBlockUpdatesBackend for TestHost {
+    fn transaction_abort_epoch(&self) -> u64 {
+        <FakeHost as LevelBlockUpdatesBackend>::transaction_abort_epoch(&self.fake)
+    }
+
     fn level_capability_generation(&self, level: LevelRef, pos: [i32; 3]) -> Option<u64> {
         <FakeHost as LevelBlockUpdatesBackend>::level_capability_generation(&self.fake, level, pos)
     }
@@ -1064,10 +1068,13 @@ pub fn resolve_block_parts(ids: &[&str], items: &[&str]) {
 /// [`mod_api::LIVING_ENTITY_FAMILY`] capability providers (such as `RADIATION_ENTITY`) dispatch
 /// in tests. `FakeHost::resolve_entity_types` passes `|_| None` for `is_living`.
 pub fn resolve_living_entity_types(living_ids: &[&str]) {
-    mod_api::__private::resolve_entity_types(living_ids.iter().copied(), |id| {
-        Some(living_ids.contains(&id))
-    })
-    .expect("resolve fixture living entity types");
+    // Registry completion keeps the first occurrence, so listed vanilla types retain their slots.
+    let ids = mod_api::__private::entity_types::VANILLA_NAMES
+        .iter()
+        .copied()
+        .chain(living_ids.iter().copied());
+    mod_api::__private::resolve_entity_types(ids, |id| Some(living_ids.contains(&id)))
+        .expect("resolve fixture living entity types");
 }
 
 /// Variant of [`resolve_block_parts`] for tests that install the full `Mekanism` mod: accepts

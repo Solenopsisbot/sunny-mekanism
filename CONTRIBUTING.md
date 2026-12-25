@@ -75,7 +75,7 @@ for f in crates/mekanism/tests/pa/cases/*/test_*.py; do
 done
 
 # 4. Packaging check (when touching manifests, Cargo.toml, or carry_over.py)
-python3 tools/package_smod.py --out target/smod --no-carried
+python3 tools/package_smod.py --out target/smod
 ```
 
 If your change affects live gameplay behaviour, also run the relevant live PA case(s) with `crates/mekanism/tests/pa/run.py` against a headless Sunrise build (always isolating game data in `mktemp -d` with `SUNRISE_NO_AUDIO=1`) and report the result in your PR description.

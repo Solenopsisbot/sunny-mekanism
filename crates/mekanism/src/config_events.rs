@@ -473,6 +473,12 @@ mod tests {
 
     #[test]
     fn config_reload_side_effects_propagate_to_commands_and_live_server_ticks() {
+        // Another registration can replace the global retrogen keys between
+        // installing this fixture and reading its queued-chunks attachment.
+        crate::run_in_child("MEKANISM_CONFIG_RELOAD_CHILD", check_reload_effects);
+    }
+
+    fn check_reload_effects() {
         let _guard = GlobalLifecycleGuard::acquire();
         let temp = TempDirGuard::new("reload-effects");
         let config_dir = temp.path().join("config");

@@ -13,15 +13,10 @@
 //! `EntityBalloon.java:285-292`) and its two latches from `SynchedEntityData`
 //! (`LATCHED_POS`/`LATCHED_ENTITY`, `EntityBalloon.java:259-262`); Sunrise has one client path for
 //! the three, the synced `BalloonState` attachment (`crate::balloon::balloon_state_descriptor`),
-//! which [`BalloonStateModifier`] reads into [`BALLOON_VISUAL`] before the renderer runs.
+//! which the renderer reads directly from the general entity's render snapshot.
 
 use crate::balloon::BalloonState;
 use mekanism_api::SupportsColorMap;
-use mod_api::{
-    AttachmentKey, ClientHost, EntityRef, EntityRenderState, EntityRenderStateModifier, Identifier,
-    RenderDataKey,
-};
-use std::sync::{LazyLock, OnceLock};
 
 /// `BalloonRenderer.BalloonRenderState`'s `tint[0]` and the model it selects: the colour
 /// (`EntityBalloon.getColor().getPackedColor()`, `0xAARRGGBB`) and whether the balloon hangs from a
@@ -58,68 +53,6 @@ impl Default for BalloonVisual {
     }
 }
 
-/// Where a balloon's frame keeps its visual, attached by [`BalloonStateModifier`].
-pub static BALLOON_VISUAL: LazyLock<RenderDataKey<BalloonVisual>> = LazyLock::new(|| {
-    RenderDataKey::new(
-        Identifier::parse("mekanismadditions:balloon_visual")
-            .expect("a constant identifier is valid"),
-    )
-});
-
-/// Attaches [`BalloonVisual`] from a balloon's synced state (`EntityBalloon.defineSynchedData` and
-/// its spawn data).
-pub struct BalloonStateModifier {
-    /// The balloon state's key, looked up lazily: the modifier is registered at client startup and
-    /// the module's registration (`crate::AdditionsPackage::register`) may run after it.
-    key: fn() -> Option<AttachmentKey<BalloonState>>,
-    cached: OnceLock<AttachmentKey<BalloonState>>,
-}
-
-impl BalloonStateModifier {
-    /// A modifier that reads the balloon state through `key`.
-    pub const fn new(key: fn() -> Option<AttachmentKey<BalloonState>>) -> Self {
-        Self {
-            key,
-            cached: OnceLock::new(),
-        }
-    }
-
-    fn state_key(&self) -> Option<AttachmentKey<BalloonState>> {
-        if let Some(cached) = self.cached.get() {
-            return Some(cached.clone());
-        }
-        let key = (self.key)()?;
-        match self.cached.set(key.clone()) {
-            Ok(()) => Some(key),
-            // Another thread stored a key first; both name the same attachment.
-            Err(key) => Some(key),
-        }
-    }
-}
-
-impl EntityRenderStateModifier for BalloonStateModifier {
-    fn modify(
-        &self,
-        _host: &dyn ClientHost,
-        _entity: Option<EntityRef>,
-        state: &mut EntityRenderState,
-    ) {
-        let Some(snapshot) = &state.attachments else {
-            return;
-        };
-        let Some(key) = self.state_key() else {
-            return;
-        };
-        match snapshot.get(&key) {
-            Ok(Some(balloon)) => state.set_render_data(&BALLOON_VISUAL, BalloonVisual::of(balloon)),
-            Ok(None) => {}
-            Err(error) => {
-                log::warn!("mekanismadditions: reading a balloon's synced state: {error:?}");
-            }
-        }
-    }
-}
-
 /// `BalloonRenderer.submit`'s pose: `translate(-0.5, -1, -0.5)` under the entity's own position.
 pub const MODEL_OFFSET: [f32; 3] = [-0.5, -1.0, -0.5];
 
@@ -130,8 +63,7 @@ pub const BLOCK_LIGHT: u32 = 15;
 /// `Level.MAX_BRIGHTNESS` in `draw.light()`'s bits 8..16 (`16 * block light`).
 pub const BLOCK_LIGHT_BITS: u32 = BLOCK_LIGHT << 12;
 
-/// `BalloonRenderer.extractRenderState`'s model choice, as a plain frame: what the renderer reads
-/// after the modifier ran.
+/// `BalloonRenderer.extractRenderState`'s model choice and tint.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BalloonFrame {
     /// The tint the model's tint-indexed faces take (`state.tint[0]`).

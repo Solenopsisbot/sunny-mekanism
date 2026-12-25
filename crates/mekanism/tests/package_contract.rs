@@ -1023,6 +1023,10 @@ fn java_oracle_anchors_match_production_four_module_registration() {
             .iter()
             .find(|d| d.id == "mekanism:robit")
             .expect("mekanism:robit declaration");
+        // MekanismEntityTypes.java:27–30 uses MISC and leaves eye height at the
+        // vanilla default, computed in float before widening to the SDK's f64.
+        assert_eq!(robit.declaration.category, mod_api::MobCategory::Misc);
+        assert_eq!(robit.declaration.eye_height, f64::from(0.65_f32 * 0.85_f32));
         assert_eq!(
             (
                 robit.declaration.width,

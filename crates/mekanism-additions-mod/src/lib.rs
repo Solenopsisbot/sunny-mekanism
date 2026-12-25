@@ -197,15 +197,6 @@ impl Hooks for Additions {
         client::register_entity_layers(context, event);
     }
 
-    /// `EntityBalloon`'s colour and latches for its host-less renderer.
-    fn register_render_state_modifiers(
-        &self,
-        context: &RegistrationContext,
-        event: &mut mod_api::RegisterRenderStateModifiersEvent<'_>,
-    ) {
-        client::register_render_state_modifiers(context, event);
-    }
-
     /// `AdditionsClientRegistration.registerAdditionalModels` (`AdditionsModelCache`).
     fn standalone_models(
         &self,

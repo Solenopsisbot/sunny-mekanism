@@ -897,6 +897,7 @@ dependencies = [
  "mekanism-api",
  "mekanism-config",
  "mekanism-helpers",
+ "mekanism-test-host",
  "sunrise-mod-api",
 ]
 
