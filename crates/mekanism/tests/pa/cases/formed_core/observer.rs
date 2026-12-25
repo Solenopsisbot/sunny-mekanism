@@ -367,7 +367,21 @@ impl Fixture {
                 .is_some_and(|p| p.amount(host) == i64::from(MATRIX_ENERGY_SEED)),
             CoreKind::ThermalEvaporation => level
                 .capability(host, &FLUIDS, io_pos, Some(plan.io_face))
-                .is_some_and(|v| v.amount(host, 0) == i64::from(EVAP_WATER_SEED)),
+                .is_some_and(|v| {
+                    // The plant can run before either observation. Each mB of brine
+                    // accounts for exactly 10 mB of the original water.
+                    let water = v.amount(host, 0);
+                    let brine = v.amount(host, 1);
+                    water >= 0
+                        && brine >= 0
+                        && water + 10 * brine == i64::from(EVAP_WATER_SEED)
+                        && (water == 0 || v.resource(host, 0) == Some(water_resource(host)))
+                        && (brine == 0
+                            || host.fluid_key("mekanism:brine").is_some_and(|key| {
+                                v.resource(host, 1)
+                                    == Some(FluidResource::of(&FluidStack::new(key, 1)))
+                            }))
+                }),
             CoreKind::Sps => level
                 .capability(host, &CHEMICALS, io_pos, Some(plan.io_face))
                 .is_some_and(|c| {
@@ -2262,6 +2276,12 @@ mod tests {
                 i64::from(EVAP_WATER_SEED),
                 "exact water->brine mass conservation across restart/reopen"
             );
+
+            let plan = PLANS
+                .iter()
+                .find(|p| p.kind == CoreKind::ThermalEvaporation)
+                .unwrap();
+            assert!(Fixture::default().verify_io(&mut h.host, h.level, valve_pos, plan));
 
             // Break wall -> stale valve handle & open menu refuse cleanly.
             let live_valve = h
