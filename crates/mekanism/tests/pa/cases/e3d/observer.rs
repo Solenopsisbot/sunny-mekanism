@@ -1008,78 +1008,100 @@ impl Hooks for Fixture {
             self.seed(host, &value, plan);
         }
         self.check_open(host, menu, plan);
-        *self.open.lock().unwrap() = Some(Open { menu, level, pos });
+        let open = Open { menu, level, pos };
+        // Both machines consume their seed on the very first block tick, which can
+        // precede level_tick_post. Inspect the live menu places and prove rollback
+        // here, while the seed is still present. Only the engine commits the tick.
+        if !reopen() && matches!(plan.mode, Mode::OredictCanary | Mode::FuelwoodCanary) {
+            let handlers = content::lock_machine(&value).container_slots();
+            let check_seed = |host: &mut dyn ServerHost| {
+                for (slot, handler) in handlers.iter().enumerate() {
+                    let expected = plan
+                        .seeds
+                        .iter()
+                        .find(|row| row.0 == slot)
+                        .map(|&(_, id, count)| stack(host, id, count));
+                    let place = ItemPlace::MenuSlot { menu, slot };
+                    assert_eq!(handler.as_item_stack(), expected);
+                    assert_eq!(
+                        place.resource(host),
+                        expected.as_ref().map(ItemResource::of)
+                    );
+                    assert_eq!(place.amount(host), expected.map_or(0, |item| item.count()));
+                }
+            };
+            check_seed(host);
+            let state = level.block_state(&*host, pos).expect("open machine state");
+            let outcome = host.transaction(|host, _| -> Result<(), ()> {
+                content::lock_machine(&value).tick_server(host, level, pos, state);
+                if plan.mode == Mode::OredictCanary {
+                    assert!(handlers[0].is_empty(), "rewrite consumed the input");
+                    assert_eq!(
+                        handlers[1].as_item_stack(),
+                        Some(stack(host, "minecraft:iron_ingot", 3))
+                    );
+                } else {
+                    assert_eq!(
+                        handlers[0].as_item_stack(),
+                        Some(stack(host, "minecraft:coal", 3))
+                    );
+                }
+                Err(())
+            });
+            assert!(matches!(outcome, Err(TransactionError::Aborted(()))));
+            check_seed(host);
+            self.aborted.store(true, Ordering::Relaxed);
+            self.synced.store(true, Ordering::Relaxed);
+        }
+        *self.open.lock().unwrap() = Some(open);
     }
 
-    /// Runs the canary's aborted transaction check before the engine's own tick commits it.
+    /// The liquifier reaches its final tick only after reload and energy delivery.
     fn level_tick_pre(&self, side: HostSide<'_>, event: &mut LevelTickPreEvent) {
         let HostSide::Server(host) = side else {
             return;
         };
-        let plan = plan();
-        if reopen() || self.aborted.load(Ordering::Relaxed) || !self.synced.load(Ordering::Relaxed)
+        if plan().mode != Mode::LiquifierCanary
+            || reopen()
+            || self.aborted.load(Ordering::Relaxed)
+            || !self.synced.load(Ordering::Relaxed)
+            || self.ticks_since_open.load(Ordering::Relaxed) < POST_RELOAD_TICKS
         {
             return;
         }
         let Some((open, value)) = self.machine(host) else {
             return;
         };
-        if event.level != open.level {
+        if event.level != open.level
+            || content::lock_machine(&value).state().lock().progress != LIQUIFIER_FINAL_TICK
+        {
             return;
         }
         let state = open
             .level
             .block_state(&*host, open.pos)
-            .unwrap_or_else(|| panic!("{}'s block state", plan.block));
-        match plan.mode {
-            Mode::OredictCanary => {
-                let handlers = content::lock_machine(&value).container_slots();
-                let outcome = host.transaction(|host, _| -> Result<(), ()> {
-                    content::lock_machine(&value).tick_server(host, open.level, open.pos, state);
-                    assert!(handlers[0].is_empty(), "aborted oredict tick emptied input");
-                    assert_eq!(
-                        handlers[1].as_item_stack().map(|s| s.count()),
-                        Some(3),
-                        "aborted oredict tick filled output"
-                    );
-                    Err(())
-                });
-                assert!(matches!(outcome, Err(TransactionError::Aborted(()))));
-                assert_eq!(handlers[0].as_item_stack().map(|s| s.count()), Some(3));
-                assert!(handlers[1].is_empty());
-                self.aborted.store(true, Ordering::Relaxed);
-            }
-            Mode::LiquifierCanary => {
-                if self.ticks_since_open.load(Ordering::Relaxed) < POST_RELOAD_TICKS {
-                    return;
-                }
-                if content::lock_machine(&value).state().lock().progress != LIQUIFIER_FINAL_TICK {
-                    return;
-                }
-                let (handlers, fluid_tanks) = {
-                    let machine = content::lock_machine(&value);
-                    (machine.container_slots(), machine.fluid_tanks())
-                };
-                let expected_bowl = liquifier_remainder_stack(host);
-                let outcome = host.transaction(|host, _| -> Result<(), ()> {
-                    content::lock_machine(&value).tick_server(host, open.level, open.pos, state);
-                    assert!(handlers[0].is_empty(), "aborted final tick consumed food");
-                    assert_eq!(
-                        handlers[1].as_item_stack(),
-                        Some(expected_bowl.clone()),
-                        "aborted final tick emitted component-bearing remainder"
-                    );
-                    assert_eq!(fluid_tanks[0].amount_as_long(), 300);
-                    Err(())
-                });
-                assert!(matches!(outcome, Err(TransactionError::Aborted(()))));
-                assert_eq!(handlers[0].as_item_stack().map(|s| s.count()), Some(1));
-                assert!(handlers[1].is_empty());
-                assert_eq!(fluid_tanks[0].amount_as_long(), 0);
-                self.aborted.store(true, Ordering::Relaxed);
-            }
-            Mode::FuelwoodCanary | Mode::Layout => {}
-        }
+            .expect("open liquifier state");
+        let (handlers, fluid_tanks) = {
+            let machine = content::lock_machine(&value);
+            (machine.container_slots(), machine.fluid_tanks())
+        };
+        let expected_bowl = liquifier_remainder_stack(host);
+        let outcome = host.transaction(|host, _| -> Result<(), ()> {
+            content::lock_machine(&value).tick_server(host, open.level, open.pos, state);
+            assert!(handlers[0].is_empty(), "aborted final tick consumed food");
+            assert_eq!(
+                handlers[1].as_item_stack(),
+                Some(expected_bowl.clone()),
+                "aborted final tick emitted component-bearing remainder"
+            );
+            assert_eq!(fluid_tanks[0].amount_as_long(), 300);
+            Err(())
+        });
+        assert!(matches!(outcome, Err(TransactionError::Aborted(()))));
+        assert_eq!(handlers[0].as_item_stack().map(|s| s.count()), Some(1));
+        assert!(handlers[1].is_empty());
+        assert_eq!(fluid_tanks[0].amount_as_long(), 0);
+        self.aborted.store(true, Ordering::Relaxed);
     }
 
     fn level_tick_post(&self, side: HostSide<'_>, event: &mut LevelTickPostEvent) {
@@ -1133,6 +1155,11 @@ impl Hooks for Fixture {
                     return;
                 }
                 self.finish_oredict(host, &open, &value, plan);
+                // Menu extraction writes the resident slots. Read through the same
+                // refresh boundary used by the next packet before checking the tile.
+                let (_, value) = self
+                    .machine(host)
+                    .expect("resident machine after menu take");
                 self.check_rows(host, open.menu, plan, &value);
                 self.done.store(true, Ordering::Relaxed);
                 self.mark("first open");
@@ -1774,6 +1801,18 @@ mod tests {
         });
         assert!(matches!(aborted, Err(TransactionError::Aborted(()))));
         assert_eq!(fuel_slot.amount_as_int(), 4);
+
+        // The live observer probes a full burn before the first committed block tick.
+        let aborted = host.transaction(|host, _| -> Result<(), ()> {
+            tile.run(host);
+            assert_eq!(fuel_slot.amount_as_int(), 3);
+            assert_eq!(tile.menu_value("burn_time"), Some(MenuScalar::Int(799)));
+            Err(())
+        });
+        assert!(matches!(aborted, Err(TransactionError::Aborted(()))));
+        assert_eq!(fuel_slot.amount_as_int(), 4);
+        assert_eq!(tile.menu_value("burn_time"), Some(MenuScalar::Int(0)));
+        assert_eq!(tile.menu_value("max_burn_time"), Some(MenuScalar::Int(0)));
 
         // One committed burn tick: 1 coal consumed (4 -> 3), max_burn_time = 1600 / 2 = 800,
         // burn_time = 800 - 1 = 799 (default fuelwood_tick_multiplier = 1).
