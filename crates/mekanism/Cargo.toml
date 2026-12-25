@@ -13,6 +13,7 @@ path = "src/lib.rs"
 # The mod API comes through the repository's `sunrise` symlink to a checkout of sunrise-org/sunrise.
 [dependencies]
 sunrise-mod-api = { path = "../../sunrise/crates/sunrise-mod-api" }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 log = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -94,3 +95,7 @@ mekanism-capabilities = { path = "../mekanism-capabilities" }
 mekanism-generators-mod = { path = "../mekanism-generators-mod" }
 mekanism-tools-mod = { path = "../mekanism-tools-mod" }
 mekanism-additions-mod = { path = "../mekanism-additions-mod" }
+mekanism-additions = { path = "../mekanism-additions" }
+mekanism-generators-client = { path = "../mekanism-generators-client" }
+mekanism-generators-fission = { path = "../mekanism-generators-fission" }
+mekanism-gui = { path = "../mekanism-gui" }

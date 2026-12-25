@@ -100,6 +100,72 @@ class _CarryFixture(unittest.TestCase):
 
 
 class PackageCarryTest(_CarryFixture):
+    def test_miner_holidays_preserve_rotation_and_require_every_model(self):
+        path = "assets/mekanism/blockstates/digital_miner.json"
+        offline = {"model": "minecraft:block/stone", "y": 90}
+        self.write(self.core, path, {"variants": {
+            "active=false,facing=east": offline,
+            "active=true,facing=east": {
+                "type": "mekanism:holiday_selector", "model": "minecraft:block/dirt", "y": 90,
+                "holidays": {"May4": "mekanism:block/may", "AprilFools": "minecraft:block/sand"},
+            },
+        }})
+        self.package()
+        self.assertTrue((self.out / "mekanism/needs_code" / path).exists())
+        self.write(self.core, "assets/mekanism/models/block/may.json", {"parent": "minecraft:block/block"})
+        self.package()
+        variants = json.loads((self.out / "mekanism" / path).read_bytes())["variants"]
+        self.assertEqual(variants["active=false,facing=east"], offline)
+        self.assertEqual(variants["active=true,facing=east"], {"sunrise:select": {
+            "property": "mekanism:holiday_selector",
+            "cases": [{"when": "May4", "apply": {"model": "mekanism:block/may", "y": 90}},
+                      {"when": "AprilFools", "apply": {"model": "minecraft:block/sand", "y": 90}}],
+            "fallback": {"model": "minecraft:block/dirt", "y": 90},
+        }})
+
+    def test_trimmed_armor_preserves_untrimmed_base_and_resolves_palette_swaps(self):
+        tools = self.src / "src/datagen/generated/mekanismtools"
+        item = "assets/mekanismtools/items/bronze_boots.json"
+        base = {"type": "minecraft:model", "model": "mekanismtools:item/bronze_boots"}
+        trim = "minecraft:trims/items/boots_trim"
+        self.write(tools, item, {"model": {
+            "type": "neoforge:trimmed_armor", "base_model": base, "base_trim_texture": trim,
+            "palette_replacement": {"target": "mekanism:trim/bronze",
+                                    "replacement": "mekanism:trim/bronze_lighter"}}})
+        self.write(tools, "assets/mekanismtools/models/item/bronze_boots.json", {
+            "parent": "minecraft:item/generated", "textures": {"layer0": "mekanismtools:item/boots"}})
+        self.write(tools, "assets/mekanismtools/textures/item/boots.png", b"boots")
+        self.write(self.core, "data/mekanism/trim_material/bronze.json",
+                   {"palette_id": "mekanism:trim/bronze"})
+        self.write(self.prepared, "data/minecraft/trim_material/gold.json",
+                   {"palette_id": "minecraft:trim/gold"})
+        atlas = "assets/minecraft/atlases/items.json"
+        self.write(self.prepared, atlas, {"sources": [{
+            "type": "minecraft:paletted_permutations", "palette_key": "minecraft:trim_base",
+            "textures": [trim], "permutations": {"gold": "minecraft:trim/gold"}}]})
+        for path in ("palettes/trim_base", "palettes/trim/gold", "trims/items/boots_trim"):
+            self.write(self.prepared, f"assets/minecraft/textures/{path}.png", b"texture")
+        self.package()
+        out = self.out / "mekanism_tools"
+        self.assertTrue((out / "needs_code" / item).is_file())
+        self.assertFalse((out / atlas).exists())
+        self.write(self.core, "assets/mekanism/textures/palettes/trim/bronze_lighter.png", b"lighter")
+        self.package()
+        select = json.loads((out / item).read_bytes())["model"]
+        self.assertEqual(select["property"], "minecraft:trim_material")
+        self.assertEqual(select["fallback"], base)
+        overlays = {}
+        for case in select["cases"]:
+            path = case["model"]["model"].split(":")[1]
+            model = json.loads((out / f"assets/mekanismtools/models/{path}.json").read_bytes())
+            self.assertEqual(model["parent"], base["model"])
+            overlays[case["when"]] = model["textures"]["layer1"]
+        source, = json.loads((out / atlas).read_bytes())["sources"]
+        self.assertEqual(source["textures"], [trim])
+        suffix, = source["permutations"]
+        self.assertEqual(source["permutations"][suffix], "mekanism:trim/bronze_lighter")
+        self.assertEqual(overlays, {"minecraft:gold": trim + "_gold", "mekanism:bronze": trim + "_" + suffix})
+
     def test_component_models_keep_branches_and_use_native_properties(self):
         base = {"type": "minecraft:model", "model": "minecraft:item/stick"}
         alt = {"type": "minecraft:model", "model": "minecraft:item/apple"}

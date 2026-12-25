@@ -58,7 +58,7 @@ def declared_items():
         raise ValueError(
             f"unreadable registry inventory at {REGISTRY_INVENTORY}: {error}") from error
 # Sunrise's prepared vanilla data (written by `sunrise-prepare`); used only to
-# resolve vanilla ingredient tags in their own registries.
+# resolve vanilla ingredient tags and armor trim resources.
 PREPARED = Path(
     os.environ.get("SUNRISE_PREPARED", REPO / "sunrise/.local/sunrise-client/26.3")
 )
@@ -228,7 +228,7 @@ SUPPORTED_MODEL_LOADERS = frozenset({
 })
 # Item-model node types (`assets/<ns>/items/*.json`) with an installed decoder:
 # Sunrise's `neoforge:fluid_container` plus P54's `register_item_models`
-# (`crates/mekanism/src/client_models.rs`). `neoforge:trimmed_armor` is not implemented.
+# (`crates/mekanism/src/client_models.rs`). `neoforge:trimmed_armor` is expanded during flush.
 SUPPORTED_ITEM_MODEL_TYPES = frozenset({
     "neoforge:fluid_container",
     "mekanism:qio_drive_item",
@@ -455,6 +455,40 @@ def blockstate_custom_types(data):
     return bad_def, bad_variants
 
 
+def expand_miner_holidays(groups, changed):
+    """Lower HolidayBasedModelSelector to the registered client property before dependency checks."""
+    rel = "assets/mekanism/blockstates/digital_miner.json"
+    entries = groups.get(("mekanism", rel), ())
+    if len(entries) != 1 or entries[0][2:4] != ("needs_code", "assets/blockstates"):
+        return
+    source, mod, _, kind, _, payload, _, warnings = entries[0]
+    data = json.loads(payload)
+    selector = "mekanism:holiday_selector"
+    if blockstate_custom_types(data) != (None, {selector}) or set(data) != {"variants"}:
+        return
+    variants = data["variants"]
+    for key, variant in variants.items():
+        if not isinstance(variant, dict):
+            return
+        if variant.get("type") != selector:
+            continue
+        holidays = variant.pop("holidays", None)
+        if (not isinstance(holidays, dict) or not holidays
+                or not holidays.keys() <= {"AprilFools", "May4"}
+                or not all(isinstance(model, str) and model for model in holidays.values())
+                or not isinstance(variant.get("model"), str)):
+            return
+        del variant["type"]
+        variants[key] = {"sunrise:select": {
+            "property": selector,
+            "cases": [{"when": name, "apply": {**variant, "model": model}}
+                      for name, model in holidays.items()],
+            "fallback": variant,
+        }}
+    entries[0] = (source, mod, "assets", kind, rel, json.dumps(data, indent=2).encode(), "", warnings)
+    changed.append((rel, "bound Digital Miner variants to the local holiday property"))
+
+
 def blockstate_model_references(data):
     """Yield every model id referenced by a vanilla blockstate file."""
     if not isinstance(data, dict):
@@ -465,6 +499,11 @@ def blockstate_model_references(data):
             for child in entry:
                 walk(child)
         elif isinstance(entry, dict):
+            select = entry.get("sunrise:select")
+            if isinstance(select, dict):
+                yield from walk(select.get("fallback"))
+                for case in select.get("cases", []):
+                    yield from walk(case.get("apply"))
             model = entry.get("model")
             if isinstance(model, str):
                 yield normalize_id(model)
@@ -1081,6 +1120,123 @@ def chemical_outputs(recipe):
         yield output["chemical"]
     elif name == "rotary" and "chemical_output" in recipe:
         yield recipe["chemical_output"]
+
+
+def expand_trimmed_armor(groups, changed):
+    """Compile Tools' generated armor against the packaged trim registries."""
+    mod = "mekanism_tools"
+    atlas = "assets/minecraft/atlases/items.json"
+    if (mod, atlas) in groups:
+        return  # Never overwrite another atlas contribution.
+
+    def staged(owner, path, bucket="assets"):
+        entries = groups.get((owner, path), [])
+        if len(entries) != 1 or entries[0][2] != bucket:
+            raise ValueError(f"missing or ambiguous {path}")
+        return entries[0][5]
+
+    def generated(path, kind, data):
+        return [(mod, mod, "assets", kind, path, json.dumps(data, indent=2).encode(),
+                 "generated from neoforge:trimmed_armor", [])]
+
+    def registry():
+        root = PREPARED / "data/minecraft/trim_material"
+        materials = {"minecraft:" + path.stem: json.loads(path.read_bytes())["palette_id"]
+                     for path in sorted(root.glob("*.json"))}
+        if not materials:
+            raise ValueError("missing prepared trim materials")
+        for owner, path in sorted(groups):
+            if owner == "mekanism" and path.startswith("data/mekanism/trim_material/"):
+                material = "mekanism:" + path.split("trim_material/")[1].removesuffix(".json")
+                materials[material] = json.loads(staged(owner, path, "data"))["palette_id"]
+        return materials
+
+    def texture(name):
+        ns, path = name.split(":")
+        rel = f"assets/{ns}/textures/{path}.png"
+        if ns == "minecraft":
+            if not (PREPARED / rel).is_file():
+                raise ValueError(f"missing prepared {rel}")
+        else:
+            staged(OWNER[ns], rel)
+
+    def variants(node, name, materials):
+        base = node["base_model"]
+        trim = node["base_trim_texture"]
+        swap = node.get("palette_replacement", {})
+        if (node.keys() - {"type", "base_model", "base_trim_texture", "palette_replacement"}
+                or base != {"type": "minecraft:model", "model": f"mekanismtools:item/{name}"}
+                or trim != f"minecraft:trims/items/{name.split('_')[-1]}_trim"
+                or ("palette_replacement" in node and
+                    (set(swap) != {"target", "replacement"} or swap["target"] not in materials.values()))):
+            raise ValueError("unsupported armor definition")
+        model = json.loads(staged(mod, f"assets/mekanismtools/models/item/{name}.json"))
+        layer = model["textures"]["layer0"]
+        if model != {"parent": "minecraft:item/generated", "textures": {"layer0": layer}}:
+            raise ValueError("unsupported armor base")
+        texture(layer)
+        texture(trim)
+        texture("minecraft:palettes/trim_base")
+        vanilla = {
+            palette: suffix
+            for source in json.loads((PREPARED / atlas).read_bytes())["sources"]
+            if source["type"] == "minecraft:paletted_permutations"
+            and source["palette_key"] == "minecraft:trim_base" and trim in source["textures"]
+            and source.get("separator", "_") == "_"
+            for suffix, palette in source["permutations"].items()
+        }
+        cases, models, permutations = [], {}, {}
+        for material, palette in materials.items():
+            if swap and palette == swap["target"]:
+                palette = swap["replacement"]
+            ns, path = palette.split(":")
+            texture(f"{ns}:palettes/{path}")
+            # Vanilla's items atlas already supplies its standard trim sprites.
+            if ns == "minecraft":
+                suffix = vanilla[palette]
+            else:
+                suffix = "mekanismtools_" + ns + "/" + path
+                permutations[suffix] = palette
+            variant = f"item/trimmed/{name}/" + material.replace(":", "/")
+            rel = f"assets/mekanismtools/models/{variant}.json"
+            if (mod, rel) in groups:
+                raise ValueError(f"model conflict at {rel}")
+            models[mod, rel] = generated(rel, "assets/models", {
+                "parent": base["model"], "textures": {"layer1": f"{trim}_{suffix}"}})
+            cases.append({"when": material, "model": {
+                "type": "minecraft:model", "model": "mekanismtools:" + variant}})
+        return {"type": "minecraft:select", "property": "minecraft:trim_material",
+                "cases": cases, "fallback": base}, models, trim, permutations
+
+    materials = None
+    sources = {}
+    for (owner, rel), entries in list(groups.items()):
+        if owner != mod or len(entries) != 1 or entries[0][2:4] != ("needs_code", "assets/items"):
+            continue
+        source, _, _, kind, _, payload, reason, warnings = entries[0]
+        if "neoforge:trimmed_armor" not in reason:
+            continue
+        try:
+            data = json.loads(payload)
+            node = data["model"]
+            if node.get("type") != "neoforge:trimmed_armor":
+                continue
+            if materials is None:
+                materials = registry()
+            data["model"], models, trim, permutations = variants(node, Path(rel).stem, materials)
+        except (ValueError, KeyError, TypeError, AttributeError, OSError) as error:
+            entries[0] = (*entries[0][:6], f"{reason}: {error}", warnings)
+            continue
+        groups.update(models)
+        if permutations:
+            sources.setdefault(trim, {}).update(permutations)
+        entries[0] = (source, mod, "assets", kind, rel, json.dumps(data, indent=2).encode(), "", warnings)
+        changed.append((rel, "expanded neoforge:trimmed_armor into trim material cases"))
+    if sources:
+        groups[mod, atlas] = generated(atlas, "assets/atlases", {"sources": [
+            {"type": "minecraft:paletted_permutations", "textures": [trim],
+             "palette_key": "minecraft:trim_base", "permutations": palettes}
+            for trim, palettes in sorted(sources.items())]})
 
 
 class Carry:
@@ -1707,6 +1863,8 @@ class Carry:
                     self.record(entry[0], entry[1], None, entry[4], entry[3],
                                 "overridden by the native crate's authored file", [])
                 groups[key] = entries[-1:]
+        expand_trimmed_armor(groups, self.changed)
+        expand_miner_holidays(groups, self.changed)
         withheld_providers = withheld_int_providers(groups)
         unresolved_chemicals, unresolved_upgrades = self.index_dependencies(groups)
         withheld_worldgen = self.resolve_worldgen_dependencies(groups)

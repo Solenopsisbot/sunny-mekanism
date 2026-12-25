@@ -155,7 +155,7 @@ NeoForge type the engine owns (`sunrise/crates/sunrise-assets/src/item_model.rs:
 
 | type | files | route |
 |---|---|---|
-| `neoforge:trimmed_armor` | 24 | no engine support; vanilla's `minecraft:select` on `minecraft:trim_material` can express it |
+| `neoforge:trimmed_armor` | 24 | expanded by `expand_trimmed_armor` into `minecraft:select` on `minecraft:trim_material` using prepared and carried palettes |
 | `mekanismtools:shield` | 12 | `register_special_model_renderer` |
 | `mekanism:energy_cube` | 5 | `register_special_model_renderer` |
 | `mekanism:fluid_tank` | 5 | `register_special_model_renderer` |

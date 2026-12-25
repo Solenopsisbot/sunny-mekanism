@@ -4,12 +4,12 @@
 //! (`mekanism.common.base.holiday`).
 
 use crate::lang::MekanismLang;
+use chrono::{Datelike, Local, NaiveDate};
 use mekanism_api::text::{EnumColor, LangEntry, TextArg, build, color};
 use mekanism_config::MekanismConfig;
 use mod_api::{Identifier, Text};
 use serde::{Deserialize, Serialize};
 use std::sync::{LazyLock, RwLock};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Base Robit skin ID (`MekanismRobitSkins.BASE`).
 pub const BASE_ROBIT_SKIN_ID: &str = "mekanism:robit";
@@ -118,13 +118,16 @@ impl YearlyDate {
         Self { month, day }
     }
 
-    /// Returns today's UTC `(year, YearlyDate)` computed from `SystemTime::now()` using Howard
-    /// Hinnant's civil-from-days algorithm (zero external crate dependencies).
-    pub fn today_utc() -> (i32, Self) {
-        let secs = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs() as i64);
-        civil_from_unix_days(secs.div_euclid(86_400))
+    /// Upstream YearlyDate.now uses the player's local calendar.
+    pub fn today() -> Self {
+        Self::from_date(Local::now().date_naive())
+    }
+
+    fn from_date(date: NaiveDate) -> Self {
+        Self::new(
+            Month::from_number(date.month() as u8).expect("valid calendar month"),
+            date.day() as u8,
+        )
     }
 }
 
@@ -150,22 +153,6 @@ impl KnownDate for MonthlyDate {
     fn is_today(&self, today: YearlyDate) -> bool {
         self.month == today.month
     }
-}
-
-/// Converts days since 1970-01-01 into `(year, YearlyDate)`.
-fn civil_from_unix_days(days_since_epoch: i64) -> (i32, YearlyDate) {
-    let z = days_since_epoch + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = (z - era * 146_097) as u64;
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = (yoe as i64) + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = (doy - (153 * mp + 2) / 5 + 1) as u8;
-    let m = (if mp < 10 { mp + 3 } else { mp - 9 }) as u8;
-    let year = (y + i64::from(m <= 2)) as i32;
-    let month = Month::from_number(m).expect("valid calendar month");
-    (year, YearlyDate::new(month, d))
 }
 
 /// Formatted holiday chat greeting (`mekanism.common.base.holiday.HolidayMessage`).
@@ -415,7 +402,7 @@ impl HolidayManager {
 
     /// Initializes the manager for the current date (`HolidayManager.init`).
     pub fn init(&self) {
-        let (_, today) = YearlyDate::today_utc();
+        let today = YearlyDate::today();
         self.update_for_date(today);
         self.state
             .write()
@@ -454,7 +441,7 @@ impl HolidayManager {
 
     /// Ensures the cached date matches today (lazy rollover check replacing Java's midnight timer).
     fn ensure_current_date(&self) {
-        let (_, today) = YearlyDate::today_utc();
+        let today = YearlyDate::today();
         let needs_update = self
             .state
             .read()
@@ -565,21 +552,21 @@ mod tests {
 
     #[test]
     fn civil_date_conversion_matches_known_dates() {
-        // 1970-01-01
-        assert_eq!(
-            civil_from_unix_days(0),
-            (1970, YearlyDate::new(Month::January, 1))
-        );
-        // 2025-12-25 = 20447 days since epoch
-        assert_eq!(
-            civil_from_unix_days(20_447),
-            (2025, YearlyDate::new(Month::December, 25))
-        );
-        // 2024-02-29 (leap day) = 19782 days since epoch
-        assert_eq!(
-            civil_from_unix_days(19_782),
-            (2024, YearlyDate::new(Month::February, 29))
-        );
+        for (year, month, day, expected) in [
+            (1970, 1, 1, Month::January),
+            (2025, 12, 25, Month::December),
+            (2024, 2, 29, Month::February),
+        ] {
+            let date = NaiveDate::from_ymd_opt(year, month, day).unwrap();
+            assert_eq!(
+                YearlyDate::from_date(date),
+                YearlyDate::new(expected, day as u8)
+            );
+        }
+        // In UTC+10 the local day has already rolled over to April Fools.
+        let local = chrono::DateTime::parse_from_rfc3339("2026-04-01T00:01:00+10:00").unwrap();
+        assert!(Holiday::AprilFools.matches_date(YearlyDate::from_date(local.date_naive())));
+        assert!(!Holiday::AprilFools.matches_date(YearlyDate::from_date(local.naive_utc().date())));
     }
 
     #[test]

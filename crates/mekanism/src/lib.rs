@@ -446,6 +446,15 @@ impl Hooks for Mekanism {
         client_models::register_item_models(context, event);
     }
 
+    /// HolidayBasedModelSelector uses the local calendar day (YearlyDate.java:14-16).
+    fn register_block_state_models(
+        &self,
+        _context: &RegistrationContext,
+        event: &mut mod_api::RegisterBlockStateModelsEvent<'_>,
+    ) {
+        client_models::register_block_state_models(event);
+    }
+
     /// Custom geometry model loaders (`ModelEvent.RegisterLoaders`, package P54).
     fn register_model_loaders(
         &self,

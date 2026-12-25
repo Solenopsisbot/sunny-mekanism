@@ -5,6 +5,9 @@
 //! `EnergyCubeBaseGeometry.java`, `QIODriveArrayItemModel.java`, `ComponentItemModel.java`,
 //! `MekanismRenderer.java:183-225`, `SpecialColors.java`) — package P54.
 
+mod holiday;
+pub use holiday::register_block_state_models;
+
 use crate::LOG_TAG;
 use mekanism_api::color_map::SupportsColorMap;
 use mekanism_api::inventory::ItemResourceCodec;
