@@ -73,7 +73,7 @@ Carried JSON/PNG/OGG resources from upstream Mekanism (MIT) are regenerated rath
 mkdir -p target
 P10_INVENTORY="$PWD/target/registry-inventory.json" cargo test --locked -p mekanism --test registry_inventory
 # Point MEKANISM_SRC at a checkout of mekanism/Mekanism (26.3)
-MEKANISM_SRC=/path/to/Mekanism python3 tools/carry_over.py
+MEKANISM_SRC=/path/to/Mekanism python3 tools/carry_over.py --prepared /path/to/sunrise/.local/sunrise-client/26.3
 ```
 
 ### 4. Package `.smod` archives
@@ -82,11 +82,13 @@ Build deterministic `.smod` archives for all four modules (rewriting local crate
 
 ```sh
 # Package all four modules into target/smod/
-python3 tools/package_smod.py --carried mods --out target/smod
+python3 tools/package_smod.py --sdk-modules --carried mods --out target/smod
 
 # Verify deterministic packaging, Cargo closures, and namespace rules
 python3 -m unittest -v tools/test_package_smod.py
 ```
+
+Use `--sdk-modules` for a joint build. Core owns the shared helper modules and each addon declares an exact dependency on that core version. Without this flag, the archives preserve separate helper crates for source inspection. Their local package names overlap in the SDK workspace.
 
 Signed release `.smod` packages published with GitHub Actions attestations (`.sigstore.json`) can additionally be verified with `cargo sunrise-mod check <file.smod>`.
 
@@ -97,6 +99,21 @@ Signed release `.smod` packages published with GitHub Actions attestations (`.si
 ```sh
 MODS=all CARRIED=mods RESOURCES=/path/to/sunrise/.local/sunrise-client/26.3 tools/devrun/run.sh
 ```
+
+### 6. Run the player acceptance suite
+
+Use a separate target executable for the observer. The build below writes `target/fast/devrun`, replacing any development binary at that path. Run from the repository root after carrying resources.
+
+```sh
+pa=crates/mekanism/tests/pa
+bash "$pa/build-runner.sh" --all
+cargo build --manifest-path sunrise/Cargo.toml --locked -p sunrise-client-lib --bin sunrise-ctl --target-dir target
+python3 "$pa/batch.py" target/fast/devrun target/debug/sunrise-ctl /path/to/prepared/26.3 \
+  --carried mods --output target/pa-run --resume
+python3 "$pa/suite.py" --evidence target/pa-run/evidence.json --markdown target/machine-matrix.md
+```
+
+Append `--cases multiplayer-windows e16-qio_dashboard` to the batch command for a focused run. `--resume` retries failed or interrupted cases and skips matching successes. Use a new output folder after changing inputs. Check the per-case logs and `artifacts/` for failures. The matrix covers machine variants. The full set of results lives in `evidence.json`.
 
 ---
 
