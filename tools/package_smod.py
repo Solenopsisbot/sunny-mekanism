@@ -22,6 +22,7 @@ Each `.smod` is a deterministic zip containing:
 Usage:
     python3 tools/package_smod.py --carried mods --out target/smod
     python3 tools/package_smod.py --modules mekanism --out target/smod
+    python3 tools/package_smod.py --sdk-modules --out target/sdk-smod
 """
 
 from __future__ import annotations
@@ -227,6 +228,8 @@ def collect_crate_closure(
     repo: Path,
     spec: ModuleSpec,
     workspace_defaults: dict[str, object],
+    *,
+    manifests_only: bool = False,
 ) -> tuple[dict[str, bytes], list[str]]:
     """Collect the root crate + transitive local dependency closure as `{archive_path: bytes}`."""
     crates_root = repo / "crates"
@@ -254,6 +257,12 @@ def collect_crate_closure(
         prefix = "" if is_root else f"crates/{crate_dir}/"
         archive_files[f"{prefix}Cargo.toml"] = rewritten_toml.encode("utf-8")
 
+        for dep_dir in local_deps:
+            if dep_dir not in visited:
+                queue.append((dep_dir, False))
+
+        if manifests_only:
+            continue
         src_dir = src_crate_path / "src"
         if not src_dir.is_dir():
             raise FileNotFoundError(f"missing src/ directory for crate {crate_dir}: {src_dir}")
@@ -270,10 +279,6 @@ def collect_crate_closure(
         build_rs = src_crate_path / "build.rs"
         if build_rs.is_file():
             archive_files[f"{prefix}build.rs"] = build_rs.read_bytes()
-
-        for dep_dir in local_deps:
-            if dep_dir not in visited:
-                queue.append((dep_dir, False))
 
     return archive_files, sorted(visited)
 
@@ -367,6 +372,7 @@ def package_module(
     out_dir: Path,
     sunrise_commit: str | None = None,
     dry_run: bool = False,
+    sdk_modules: bool = False,
 ) -> dict[str, object]:
     """Build and validate one `.smod` archive. Returns summary metadata."""
     crate_root = repo / "crates" / spec.crate_dir
@@ -417,6 +423,51 @@ def package_module(
         files["LICENSE"] = license_path.read_bytes()
 
     source_files, crates = collect_crate_closure(repo, spec, workspace_defaults)
+    if sdk_modules:
+        if __package__:
+            from .smod_modules import as_modules
+        else:
+            from smod_modules import as_modules
+
+        core_helpers = set()
+        if spec.strip_root_deps:
+            core = MODULES["mekanism"]
+            core_manifest = tomllib.loads(
+                (repo / "crates" / core.crate_dir / "sunrise-mod.toml").read_text(encoding="utf-8")
+            )
+            if manifest["version"] != core_manifest["version"]:
+                raise ValueError(f"{spec.mod_id}: shared modules require matching core version")
+            if sunrise_commit:
+                core_manifest["native"]["sunrise"] = sunrise_commit
+            if manifest["native"] != core_manifest["native"]:
+                raise ValueError(f"{spec.mod_id}: shared modules require matching native pins")
+            requirement = manifest["dependencies"]["mekanism"]
+            exact = "=" + core_manifest["version"]
+            if requirement != exact:
+                minor = core_manifest["version"].rsplit(".", 1)[0]
+                if requirement != "^" + minor:
+                    raise ValueError(f"{spec.mod_id}: unsupported core requirement {requirement}")
+                text, count = re.subn(
+                    rf'^(mekanism\s*=\s*)"{re.escape(requirement)}"$',
+                    rf'\1"{exact}"', manifest_text, flags=re.MULTILINE
+                )
+                if count != 1:
+                    raise ValueError(f"{spec.mod_id}: cannot pin core dependency")
+                files["sunrise-mod.toml"] = text.encode()
+            _, core_crates = collect_crate_closure(repo, core, workspace_defaults, manifests_only=True)
+            core_helpers = set(core_crates) - {core.crate_dir}
+        source_files, cargo = as_modules(source_files, core_helpers)
+        if cargo["package"]["version"] != manifest["version"]:
+            raise ValueError(f"{spec.mod_id}: root Cargo version differs from mod version")
+        if cargo["dependencies"].get("sunrise-mod-api") != {"path": SDK_API_PATH}:
+            raise ValueError(f"{spec.mod_id}: expected a root SDK dependency")
+        source_files["Cargo.toml"] = "".join(
+            f"[{section}]\n"
+            + "".join(f"{_toml_key(k)} = {_toml_value(v)}\n" for k, v in entries.items())
+            + "\n"
+            for section, entries in cargo.items()
+        ).encode()
+        crates = [spec.crate_dir]
     for rel, raw in source_files.items():
         _check_binary_header(rel, raw)
         files[rel] = raw
@@ -537,6 +588,10 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="optional 40-char lowercase hex commit override for [native] sunrise",
     )
+    ap.add_argument(
+        "--sdk-modules", action="store_true",
+        help="compile helpers as modules of their owning SDK root and pin addons to that core",
+    )
     ap.add_argument("--dry-run", action="store_true", help="validate and hash without writing files")
     ap.add_argument("--json", action="store_true", help="print summary as JSON")
     args = ap.parse_args(argv)
@@ -555,6 +610,7 @@ def main(argv: list[str] | None = None) -> int:
             out_dir=args.out.resolve(),
             sunrise_commit=args.sunrise_commit,
             dry_run=args.dry_run,
+            sdk_modules=args.sdk_modules,
         )
         for spec in specs
     ]

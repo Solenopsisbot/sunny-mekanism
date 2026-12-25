@@ -158,6 +158,62 @@ class PackageSmodTests(unittest.TestCase):
                     else:
                         self.assertNotIn("dependencies", manifest)
 
+    def test_sdk_modules_have_one_owner_and_one_sdk_binding_per_archive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            owners = {}
+            for mod_id, spec in package_smod.MODULES.items():
+                report = package_smod.package_module(
+                    package_smod.REPO, spec, carried_root=None, out_dir=out,
+                    sdk_modules=True, sunrise_commit="a" * 40,
+                )
+                with zipfile.ZipFile(report["path"]) as archive:
+                    names = archive.namelist()
+                    self.assertEqual([n for n in names if n.endswith("Cargo.toml")], ["Cargo.toml"])
+                    self.assertFalse(any(n.startswith("crates/") for n in names))
+                    cargo = tomllib.loads(archive.read("Cargo.toml").decode())
+                    manifest = tomllib.loads(archive.read("sunrise-mod.toml").decode())
+                    self.assertEqual(manifest["native"]["sunrise"], "a" * 40)
+                    self.assertEqual(cargo["package"]["version"], manifest["version"])
+                    deps = cargo["dependencies"]
+                    self.assertEqual(
+                        {k: v["path"] for k, v in deps.items() if isinstance(v, dict) and "path" in v},
+                        {"sunrise-mod-api": package_smod.SDK_API_PATH},
+                    )
+                    if mod_id == "mekanism":
+                        self.assertEqual(deps["getrandom"], "0.2")
+                        self.assertEqual(deps["toml"], "1")
+                        self.assertEqual(deps["serde"]["features"], ["derive"])
+                    else:
+                        self.assertEqual(manifest["dependencies"], {"mekanism": "=10.8.0"})
+                        self.assertNotIn("mekanism", deps)
+                    for name in names:
+                        if name.startswith("src/mekanism_") and name.count("/") == 2 and name.endswith("/mod.rs"):
+                            module = name.split("/")[1]
+                            self.assertNotIn(module, owners)
+                            owners[module] = mod_id
+            self.assertEqual(owners["mekanism_api"], "mekanism")
+            self.assertEqual(owners["mekanism_generators"], "mekanismgenerators")
+            self.assertEqual(owners["mekanism_tools"], "mekanismtools")
+            self.assertEqual(owners["mekanism_additions"], "mekanismadditions")
+
+    def test_sdk_paths_distinguish_local_shared_and_literal_tokens(self):
+        from smod_modules import qualify_paths
+
+        unchanged = (
+            '// crate::one\n/* outer /* nested */ mekanism_api::X */\n'
+            'let a = r##"quote " crate::one"##; let b = "mekanism_api::X";\n'
+            "let quote = '\"'; $crate::item();\n"
+        )
+        self.assertEqual(
+            qualify_paths(
+                unchanged + "use crate::one; use mekanism_api::X; ::mekanism_tools::item();",
+                "mekanism_tools", {"mekanism_api": "mekanism", "mekanism_tools": "crate"},
+            ),
+            unchanged + "use crate::mekanism_tools::one; use mekanism::mekanism_api::X; "
+            "crate::mekanism_tools::item();",
+        )
+
     def test_sunrise_commit_override_and_carried_overlay(self):
         with tempfile.TemporaryDirectory() as tmp:
             carried = Path(tmp) / "carried"
