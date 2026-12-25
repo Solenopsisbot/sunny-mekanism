@@ -365,6 +365,12 @@ impl ServerHost for TestHost {
             callback,
         );
         unwind.commit = matches!(committed, Ok(true));
+        // The shared journal restores queued work on abort, but only FakeHost's
+        // outer scope publishes it. Let it settle the queues once the fixture's
+        // last frame commits, with no further writes in the callback.
+        if unwind.commit && unwind.host.fake.journal.depth() == 0 {
+            return unwind.host.fake.with_transaction_scope(&mut |_, _| true);
+        }
         committed
     }
     fn with_current_transaction_scope(

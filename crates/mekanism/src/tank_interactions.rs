@@ -477,6 +477,11 @@ mod tests {
             .registries
             .resolve_fluids(["minecraft:water", "minecraft:lava"])
             .expect("the cauldron's fluids resolve");
+        host.fake.registries.fluid_sounds(
+            "minecraft:water",
+            "minecraft:item.bucket.fill",
+            "minecraft:item.bucket.empty",
+        );
         host.fake.join(PLAYER, 41);
         host
     }
@@ -581,9 +586,7 @@ mod tests {
             assert_eq!(amount, i64::from(BUCKET_VOLUME));
             assert_eq!(cauldron_amount(&host, pos), 0, "the cauldron is empty");
             // `player.awardStat(Stats.USE_CAULDRON)` and `Stats.ITEM_USED.get(usedItem)`
-            // (`ItemBlockFluidTank.java:344-345`), awarded once the move committed. The bucket's
-            // fill sound and `minecraft:fluid_pickup` are queued for the same commit; the fixture
-            // cannot observe them (docs/gaps/port-p52.md).
+            // (`ItemBlockFluidTank.java:344-345`), awarded once the move committed.
             let player = host.fake.player(PLAYER).expect("the player");
             assert_eq!(
                 stat(
@@ -661,16 +664,7 @@ mod tests {
     /// (`ItemBlockFluidTank.java:347-352`): `SoundActions.BUCKET_FILL` and
     /// `minecraft:fluid_pickup` when the tank item takes the cauldron's fluid, and the empty sound
     /// with `minecraft:fluid_place` when it gives its own.
-    ///
-    /// Held: the interaction asks the level for both through `LevelRef::play_fluid_effects`
-    /// inside its transaction, but the fixture queues them in `FakeLevel::fluid_effects` and only
-    /// plays the queue from `FakeHost`'s own transaction, which `TestHost` does not use
-    /// (`docs/gaps/port-p52.md`). The committed move and the statistics are asserted by
-    /// [`Self::a_full_cauldron_fills_the_tank_item_with_one_bucket`] and
-    /// [`Self::an_empty_cauldron_takes_one_bucket_from_the_tank_item`]; this test is the Java spec
-    /// to re-enable once the queue is observable.
     #[test]
-    #[ignore = "held: FakeHost plays queued fluid effects only in its own transaction (docs/gaps/port-p52.md)"]
     fn the_cauldron_plays_the_bucket_sound_and_game_event_on_commit() {
         with_tanks(|| {
             let mut host = host();
@@ -684,6 +678,11 @@ mod tests {
                 "draining the cauldron"
             );
             assert_eq!(event_count(&host, "minecraft:fluid_place"), 0);
+            assert_eq!(host.fake.sounds.len(), 1);
+            assert_eq!(host.fake.sounds[0].sound, "minecraft:item.bucket.fill");
+            host.transaction(|_, _| Ok::<_, ()>(())).unwrap();
+            assert_eq!(event_count(&host, "minecraft:fluid_pickup"), 1);
+            assert_eq!(host.fake.sounds.len(), 1);
         });
         with_tanks(|| {
             let mut host = host();
@@ -701,6 +700,39 @@ mod tests {
                 "filling the cauldron"
             );
             assert_eq!(event_count(&host, "minecraft:fluid_pickup"), 0);
+            assert_eq!(host.fake.sounds.len(), 1);
+            assert_eq!(host.fake.sounds[0].sound, "minecraft:item.bucket.empty");
+        });
+    }
+
+    #[test]
+    fn an_outer_abort_discards_nested_fluid_effects() {
+        with_tanks(|| {
+            let mut host = host();
+            let pos = cauldron(&mut host, "minecraft:water", BUCKET_VOLUME);
+            let level = host.fake.level.level();
+            let water = host.fake.fluid_key("minecraft:water").unwrap();
+            let player = host.fake.player(PLAYER).unwrap();
+            let result = host.transaction(|host, _| -> Result<(), ()> {
+                host.transaction(|host, tx| -> Result<(), ()> {
+                    assert!(
+                        level
+                            .play_fluid_effects(host, pos, water, true, Some(player), tx)
+                            .unwrap()
+                    );
+                    Ok(())
+                })
+                .expect("the nested transaction commits");
+                Err(())
+            });
+            assert!(matches!(result, Err(TransactionError::Aborted(()))));
+            assert!(host.fake.game_events.is_empty());
+            assert!(host.fake.sounds.is_empty());
+
+            // An aborted pickup must not be published by the next commit.
+            host.transaction(|_, _| Ok::<_, ()>(())).unwrap();
+            assert!(host.fake.game_events.is_empty());
+            assert!(host.fake.sounds.is_empty());
         });
     }
 
