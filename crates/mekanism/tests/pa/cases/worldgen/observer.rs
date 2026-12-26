@@ -401,6 +401,37 @@ impl Fixture {
         }
     }
 
+    fn check_retrogen(&self, host: &mut dyn ServerHost, open: &Open) {
+        use mekanism_worldgen::world::retrogen::{self, ReplayRefusal};
+
+        let [x, y, z] = open.pos;
+        for (pos, id) in [
+            ([x + 1, y, z], "mekanism:tin_ore"),
+            ([x - 1, y, z], "mekanism:deepslate_uranium_ore"),
+            ([x, y, z + 1], "mekanism:block_salt"),
+        ] {
+            let state = open.level.block_state(host, pos).expect("loaded witness");
+            assert_eq!(state.block().id(host), Some(id), "witness at {pos:?}");
+        }
+
+        // The separate native observer makes the generator index unverifiable. The
+        // production tick must leave the old chunk queued and its saved stamp intact.
+        let chunk = mod_api::ChunkPos::new(x >> 4, z >> 4);
+        assert_eq!(
+            retrogen::check_replay(),
+            Err(ReplayRefusal::UnknownFeatureIndex)
+        );
+        assert_eq!(
+            retrogen::chunk_version(host, [chunk.x, chunk.z]),
+            Ok(Some(1))
+        );
+        let queue = retrogen::queued_chunks(host, open.level).expect("retrogen queue");
+        assert_eq!(
+            queue.iter().filter(|&&pos| pos == chunk).count(),
+            usize::from(reopen())
+        );
+    }
+
     fn mark(&self, phase: &str) {
         let path = PathBuf::from(std::env::var_os("PA_RESULT").expect("the runner sets PA_RESULT"));
         std::fs::write(path, phase).expect("the process marker");
@@ -409,13 +440,21 @@ impl Fixture {
 
 #[mod_api::sunrise_mod]
 impl Hooks for Fixture {
+    fn level_load(&self, _: &mut dyn ServerHost, event: &mut mod_api::LevelLoadEvent<'_>) {
+        if plan().scenario && event.dimension == "minecraft:overworld" {
+            let config = mekanism_config::MekanismConfig::world();
+            config.user_gen_version.set(if reopen() { 2 } else { 1 });
+            config.enable_regeneration.set(true);
+        }
+    }
+
     fn player_container_open(
         &self,
         host: &mut dyn ServerHost,
         event: &mut PlayerContainerOpenEvent<'_>,
     ) {
         let plan = plan();
-        if plan.scenario || event.menu_type != plan.block {
+        if event.menu_type != plan.block {
             return;
         }
         let (Some(menu), Some(pos)) = (event.menu, event.pos) else {
@@ -451,7 +490,7 @@ impl Hooks for Fixture {
             return;
         };
         let plan = plan();
-        if plan.scenario || reopen() || self.aborted.load(Ordering::Relaxed) {
+        if reopen() || self.aborted.load(Ordering::Relaxed) {
             return;
         }
         if !self.synced.load(Ordering::Relaxed) {
@@ -473,6 +512,11 @@ impl Hooks for Fixture {
             .unwrap_or_else(|| panic!("{}'s block state", plan.block));
         let expected_seed_count = plan.seeds[0].2 as u32;
         let expected_out_count = plan.output_count as u32;
+        assert_eq!(
+            handlers[0].as_item_stack().map(|s| s.count()),
+            Some(expected_seed_count)
+        );
+        assert!(handlers[1].is_empty());
         let outcome = host.transaction(|host, _| -> Result<(), ()> {
             content::lock_machine(&value).tick_server(host, open.level, open.pos, state);
             assert!(
@@ -521,9 +565,6 @@ impl Hooks for Fixture {
             return;
         }
         let plan = plan();
-        if plan.scenario {
-            return;
-        }
         let Some((open, value)) = self.machine(host) else {
             return;
         };
@@ -538,6 +579,9 @@ impl Hooks for Fixture {
             self.synced.store(true, Ordering::Relaxed);
         }
         if reopen() {
+            if plan.scenario {
+                self.check_retrogen(host, &open);
+            }
             self.check_rows(host, open.menu, plan, &value);
             self.done.store(true, Ordering::Relaxed);
             self.mark("reopen");
@@ -552,6 +596,13 @@ impl Hooks for Fixture {
         if !finished {
             return;
         }
+        if plan.scenario {
+            assert!(
+                self.aborted.load(Ordering::Relaxed),
+                "missing final-tick rollback"
+            );
+            self.check_retrogen(host, &open);
+        }
         self.take(host, open.menu, plan);
         self.check_rows(host, open.menu, plan, &value);
         self.done.store(true, Ordering::Relaxed);
@@ -563,9 +614,6 @@ impl Hooks for Fixture {
             return;
         }
         let plan = plan();
-        if plan.scenario {
-            return;
-        }
         let Some(menu) = host
             .local_player()
             .and_then(|player| player.container_menu(host))

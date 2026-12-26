@@ -104,6 +104,8 @@ def stage_runner(destination, name):
     for directory in ("sunrise", "crates"):
         cargo = cargo.replace(f"../../{directory}/", f"{ROOT}/{directory}/")
     crates = ["mekanism-api"] + [crate for crate, _ in mods.values() if crate != "mekanism"]
+    if FIXTURE / "cases/worldgen/observer.rs" in observers:
+        crates.extend(("mekanism-config", "mekanism-worldgen"))
     deps = [f'{crate} = {{ path = "{ROOT}/crates/{crate}" }}' for crate in crates]
     cargo = cargo.replace("[dependencies]", "[dependencies]\n" + "\n".join(deps))
     (destination / "Cargo.toml").write_text(cargo)

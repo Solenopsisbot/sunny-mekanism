@@ -123,8 +123,8 @@ def reload_carried_pack(command, pos, reopen):
 
 def _drive_retrogen_lifecycle(command, prior_witness, reopen):
     """Place stone + deepslate Mekanism ore witnesses and an Enrichment Chamber on a fresh seed."""
-    if prior_witness:
-        command("wait", "10")
+    if reopen:
+        _open_chamber(command, prior_witness["chamber_pos"])
         return prior_witness
 
     x, y, z = map(math.floor, command("state")["player"]["position"])
@@ -136,13 +136,24 @@ def _drive_retrogen_lifecycle(command, prior_witness, reopen):
     command("command", f"/setblock {ox + 1} {oy} {oz} mekanism:tin_ore")
     command("command", f"/setblock {ox - 1} {oy} {oz} mekanism:deepslate_uranium_ore")
     command("command", f"/setblock {ox} {oy} {oz + 1} mekanism:block_salt")
-    command("wait", "10")
+    _open_chamber(command, origin)
     return {
         "chamber_pos": origin,
         "ore_pos": (ox + 1, oy, oz),
         "deepslate_ore_pos": (ox - 1, oy, oz),
         "salt_block_pos": (ox, oy, oz + 1),
     }
+
+
+def _open_chamber(command, pos):
+    x, y, z = pos
+    command("command", f"/tp @s {x + 0.5} {y} {z - 1.5}")
+    command("wait", "10")
+    command("look-at-block", *map(str, pos))
+    command("wait", "2")
+    click = command("interact", *map(str, pos))
+    if click["block"]["pos"] != list(pos) or click["block"]["block"] != "mekanism:enrichment_chamber":
+        raise AssertionError(f"interaction missed the chamber at {pos}: {click}")
 
 
 def _inspect_retrogen_save(save_dir, witness):
@@ -186,7 +197,7 @@ CASES = {
     "worldgen-retrogen_lifecycle": Scenario(
         drive=_drive_retrogen_lifecycle,
         inspect_save=_inspect_retrogen_save,
-        ticks=200,
+        ticks=400,
         mods=CORE_MODS,
     ),
 }
