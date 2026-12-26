@@ -763,6 +763,9 @@ impl Hooks for Mekanism {
 
     /// Server level closed (`Mekanism#onWorldUnload`).
     fn level_unload(&self, host: &mut dyn ServerHost, event: &mut LevelUnloadEvent<'_>) {
+        if let Some(level) = host.level(event.dimension) {
+            mekanism_transmitter_blocks::networks::forget_level(level);
+        }
         crate::server::level_unload(host, event.dimension);
         // The closed level's multiblock structures and caches (package N59).
         crate::multiblocks::level_unload(host, event.dimension);
@@ -773,6 +776,8 @@ impl Hooks for Mekanism {
     /// radiation sources and meltdowns (package P59), and drains retrogen (package N41).
     fn level_tick_post(&self, host: mod_api::HostSide<'_>, event: &mut LevelTickPostEvent) {
         if let mod_api::HostSide::Server(host) = host {
+            // The next transmitter to tick runs this level's networks once.
+            mekanism_transmitter_blocks::networks::tick_level(event.level);
             crate::multiblocks::level_tick_post(host, event.level);
             // Decays this dimension's radiation sources and meltdowns (`RadiationManager`, package P59).
             crate::dose::level_tick_post(host, event.level);

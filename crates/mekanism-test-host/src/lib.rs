@@ -69,6 +69,8 @@ pub struct TestHost {
     pub dirty_entities: HashSet<BlockEntityRef>,
     /// The open world's folder for the tests that script it; unscripted, no world is open.
     pub world_dir: Option<std::path::PathBuf>,
+    /// Distance advertised by the logical server player list, in chunks.
+    pub view_distance: Option<i32>,
     index: Arc<Mutex<AttachmentIndex<AttachmentHolder>>>,
     scopes: AttachmentQueryScopes,
     /// Whether [`Self::index_attachments`] has been called, enabling per-holder maps for all
@@ -339,9 +341,11 @@ impl TestHost {
     }
 }
 
-/// The host answers the world's folder from the one a test sets in `host.world_dir`; the other
-/// methods of the area keep their absent answers, as the fake's do.
+/// Server configuration supplied by the fixture.
 impl ConfigServerHost for TestHost {
+    fn server_view_distance(&self) -> Option<i32> {
+        self.view_distance
+    }
     fn world_dir(&self) -> Option<std::path::PathBuf> {
         self.world_dir.clone()
     }

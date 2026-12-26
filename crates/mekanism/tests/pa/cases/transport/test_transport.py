@@ -72,7 +72,7 @@ def _write_synthetic_transport_region(
     pipe_pos,
     *,
     persisted_sorter_items=False,
-    in_transit_count=1,
+    in_transit_count=0,
     rr_pos_kind="q",
 ):
     region = save_dir / "dimensions/minecraft/overworld/region"
@@ -105,7 +105,7 @@ def _write_synthetic_transport_region(
             10,
             "rr_target",
             _nbt_compound(
-                _nbt_long("position", 123456)
+                _nbt_long("position", -141012366266304)
                 if rr_pos_kind == "q"
                 else _nbt_int("position", 123456),
                 _nbt_field(8, "side", _nbt_string("north")),
@@ -168,11 +168,33 @@ def _write_synthetic_transport_region(
         _nbt_compounds("items", transit_rows),
     )
 
+    def chest(x, z, count):
+        rows = []
+        if count:
+            rows.append(_nbt_compound(
+                _nbt_field(1, "Slot", bytes([0])),
+                _nbt_int("count", count),
+                _nbt_field(8, "id", _nbt_string("minecraft:stone")),
+            ))
+        return _nbt_compound(
+            _nbt_int("x", x), _nbt_int("y", sy), _nbt_int("z", z),
+            _nbt_field(8, "id", _nbt_string("minecraft:chest")),
+            _nbt_compounds("Items", rows),
+        )
+
+    second_pipe = _nbt_compound(
+        _nbt_int("x", px + 1), _nbt_int("y", py), _nbt_int("z", pz),
+        _nbt_field(8, "id", _nbt_string(ULTIMATE_TRANSPORTER)),
+        _nbt_int_array("connection", [0] * 6),
+    )
     cx, cz = sx // 16, sz // 16
     root = _nbt_compound(
         _nbt_int("xPos", cx),
         _nbt_int("zPos", cz),
-        _nbt_compounds("block_entities", [_nbt_compound(*sorter_fields), pipe_be]),
+        _nbt_compounds("block_entities", [
+            _nbt_compound(*sorter_fields), pipe_be, second_pipe,
+            chest(sx - 1, sz, 0), chest(sx + 3, sz, 2), chest(sx + 2, sz + 1, 2),
+        ]),
     )
     payload = zlib.compress(b"\x0a\0\0" + root)
     sectors = bytearray(3 * 4096)
@@ -250,6 +272,13 @@ class TransportPACases(unittest.TestCase):
             verify_storage(sorter_be, SORTER_HANDLERS, SORTER_UPGRADES)
             verify_sorter_state(sorter_be, expect_rr_target=True)
 
+        # A completed delivery cannot also retain an in-flight stack.
+        with TemporaryDirectory() as tmp:
+            save_dir = Path(tmp)
+            _write_synthetic_transport_region(save_dir, sorter_pos, pipe_pos, in_transit_count=1)
+            with self.assertRaises(AssertionError):
+                inspect_transport_routing_save(save_dir, witness)
+            region = save_dir / "dimensions/minecraft/overworld/region"
             pipe_be = block_entity(region, pipe_pos, ULTIMATE_TRANSPORTER)
             verify_transporter_in_transit(
                 pipe_be,

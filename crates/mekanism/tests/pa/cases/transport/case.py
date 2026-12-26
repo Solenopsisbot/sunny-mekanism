@@ -13,7 +13,7 @@ Java oracles (`mekanism-src@ae01d09a2753`):
 """
 import math
 
-from region import Number, block_entity, upgrade, verify_storage
+from region import Number, block_entity, handler, upgrade, verify_storage
 from runner_source import Case, Scenario
 
 SORTER_BLOCK = "mekanism:logistical_sorter"
@@ -42,10 +42,32 @@ SORTER_UPGRADES = (upgrade(1, "minecraft:iron_ingot", 1),)
 
 def _drive_transport_routing(command, prior_witness, reopen):
     """Places back chest -> logistical sorter -> ultimate transporter line -> east/south chests."""
-    if prior_witness:
-        command("wait", "10")
-        return {k: tuple(v) for k, v in prior_witness.items()}
+    if reopen:
+        witness = {k: tuple(v) for k, v in prior_witness.items()}
+    else:
+        witness = _place_route(command)
 
+    # Stand outside the line so neither the pipes nor a neighbouring chest intercept the click.
+    for name, block, dz in (
+        ("sorter", SORTER_BLOCK, -2),
+        ("dest_east", "minecraft:chest", -2),
+        ("dest_south", "minecraft:chest", 2),
+    ):
+        x, y, z = witness[name]
+        command("command", f"/tp @s {x + 0.5} {y} {z + dz + 0.5}")
+        command("wait", "10")
+        command("look-at-block", str(x), str(y), str(z))
+        command("wait", "2")
+        hit = command("interact", str(x), str(y), str(z))["block"]
+        if hit["pos"] != [x, y, z] or hit["block"] != block:
+            raise AssertionError(f"missed {name} at {(x, y, z)}: {hit}")
+        # Allow four single-item cycles and delivery before inspecting either client menu.
+        command("wait", "80" if name == "sorter" else "10")
+        command("close")
+    return witness
+
+
+def _place_route(command):
     x, y, z = map(math.floor, command("state")["player"]["position"])
     y += 3
     source = (x - 1, y, z + 2)
@@ -55,8 +77,8 @@ def _drive_transport_routing(command, prior_witness, reopen):
     dest_east = (x + 3, y, z + 2)
     dest_south = (x + 2, y, z + 3)
 
-    command("command", f"/fill {x - 2} {y - 1} {z} {x + 4} {y - 1} {z + 4} minecraft:stone")
-    command("command", f"/fill {x - 2} {y} {z} {x + 4} {y + 2} {z + 4} minecraft:air")
+    command("command", f"/fill {x - 2} {y - 1} {z} {x + 4} {y - 1} {z + 5} minecraft:stone")
+    command("command", f"/fill {x - 2} {y} {z} {x + 4} {y + 2} {z + 5} minecraft:air")
     command("command", f"/setblock {source[0]} {source[1]} {source[2]} minecraft:chest")
     command("command", f"/setblock {sorter[0]} {sorter[1]} {sorter[2]} {SORTER_BLOCK}[facing=east]")
     command("command", f"/setblock {pipe_a[0]} {pipe_a[1]} {pipe_a[2]} {ULTIMATE_TRANSPORTER}")
@@ -137,11 +159,35 @@ def inspect_transport_routing_save(save_dir, witness):
     verify_storage(sorter_be, SORTER_HANDLERS, SORTER_UPGRADES)
     verify_sorter_state(sorter_be, expect_rr_target=True)
 
-    pipe_a = tuple(witness["pipe_a"])
-    pipe_be = block_entity(region, pipe_a, ULTIMATE_TRANSPORTER)
-    conn = pipe_be.get("connection")
-    if not (isinstance(conn, tuple) and conn[0] == "i" and len(conn[1]) == 24):
-        raise AssertionError(f"transporter at {pipe_a} missing int[6] connection modes: {conn!r}")
+    for key in ("eject", "round_robin", "single_item"):
+        if sorter_be[key] != Number("b", 1):
+            raise AssertionError(f"disabled sorter setting {key}: {sorter_be[key]!r}")
+
+    # Either equal-cost branch can be first. The next target must name a real
+    # destination and the exact face through which the final pipe enters it.
+    targets = []
+    for name, face in (("dest_east", "west"), ("dest_south", "north")):
+        x, y, z = witness[name]
+        packed = ((x & 0x3ffffff) << 38) | ((z & 0x3ffffff) << 12) | (y & 0xfff)
+        if packed >= 1 << 63:
+            packed -= 1 << 64
+        targets.append({"position": Number("q", packed), "side": face})
+    if sorter_be["rr_target"] not in targets:
+        raise AssertionError(f"wrong routing target: {sorter_be['rr_target']!r}")
+
+    for name in ("pipe_a", "pipe_b"):
+        pos = tuple(witness[name])
+        pipe = block_entity(region, pos, ULTIMATE_TRANSPORTER)
+        conn = pipe.get("connection")
+        if conn != ("i", bytes(24)):
+            raise AssertionError(f"transporter at {pos} expected six NORMAL connection modes: {conn!r}")
+        verify_transporter_in_transit(pipe, expected_stacks=[])
+
+    for name in ("source", "dest_east", "dest_south"):
+        chest = block_entity(region, tuple(witness[name]), "minecraft:chest")
+        expected = [] if name == "source" else [handler(0, "minecraft:stone", 2)]
+        if chest.get("Items") != expected:
+            raise AssertionError(f"{name}: expected {expected!r}, got {chest.get('Items')!r}")
 
 
 CASES = {

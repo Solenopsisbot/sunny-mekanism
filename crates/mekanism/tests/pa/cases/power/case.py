@@ -48,12 +48,8 @@ ENERGY_CUBE_HANDLERS = ()
 ENERGY_CUBE_UPGRADES = ()
 
 
-def _drive_cable_cube(command, prior_witness, reopen):
+def _place_cable_cube(command):
     """Places source cube -> 2 basic universal cables -> destination cube on first open."""
-    if prior_witness:
-        command("wait", "10")
-        return {k: tuple(v) for k, v in prior_witness.items()}
-
     x, y, z = map(math.floor, command("state")["player"]["position"])
     y += 3
     src_cube = (x, y, z + 2)
@@ -65,6 +61,8 @@ def _drive_cable_cube(command, prior_witness, reopen):
     command("command", f"/fill {x - 1} {y} {z} {x + 5} {y + 2} {z + 4} minecraft:air")
     command("command", f"/setblock {src_cube[0]} {src_cube[1]} {src_cube[2]} {BASIC_ENERGY_CUBE}")
     command("command", f"/setblock {cable_a[0]} {cable_a[1]} {cable_a[2]} {BASIC_UNIVERSAL_CABLE}")
+    # Form the first segment before extending it. Network insertion fills cells in order.
+    command("wait", "2")
     command("command", f"/setblock {cable_b[0]} {cable_b[1]} {cable_b[2]} {BASIC_UNIVERSAL_CABLE}")
     command("command", f"/setblock {dst_cube[0]} {dst_cube[1]} {dst_cube[2]} {BASIC_ENERGY_CUBE}")
     command("wait", "10")
@@ -74,6 +72,20 @@ def _drive_cable_cube(command, prior_witness, reopen):
         "cable_b": cable_b,
         "dst_cube": dst_cube,
     }
+
+
+def _drive_cable_cube(command, prior_witness, reopen):
+    witness = prior_witness if reopen else _place_cable_cube(command)
+    # Open the destination on both visits so the observer gets the live level and position.
+    x, y, z = witness["dst_cube"]
+    command("command", f"/tp @s {x + 0.5} {y} {z - 1.5}")
+    command("wait", "10")
+    command("look-at-block", x, y, z)
+    command("wait", "2")
+    click = command("interact", x, y, z)["block"]
+    if click["pos"] != [x, y, z] or click["block"] != BASIC_ENERGY_CUBE:
+        raise AssertionError(f"missed destination energy cube: {click}")
+    return witness
 
 
 def verify_energy_cube_saved(entity, *, expected_energy):

@@ -20,8 +20,9 @@
 //!     identical block coordinates.
 
 use mod_api::{
-    ClientHost, ClientTickPostEvent, ENERGY, Hooks, HostSide, LevelRef, LevelTickPostEvent,
-    MenuRef, MenuSlotBacking, PlayerContainerOpenEvent, ServerHost,
+    ClientHost, ClientTickPostEvent, Direction, ENERGY, EnergyHandler, Hooks, HostSide,
+    HostTransaction, LevelRef, LevelTickPostEvent, MenuRef, MenuSlotBacking,
+    PlayerContainerOpenEvent, ServerHost,
 };
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -76,6 +77,7 @@ struct Open {
 #[derive(Default)]
 pub struct PowerObserver {
     open: Mutex<Option<Open>>,
+    seeded: AtomicBool,
     done: AtomicBool,
     client_synced: AtomicBool,
 }
@@ -92,6 +94,54 @@ impl PowerObserver {
             })
     }
 
+    fn check_transfer(
+        &self,
+        host: &mut dyn ServerHost,
+        level: LevelRef,
+        [x, y, z]: [i32; 3],
+    ) -> bool {
+        let source = level
+            .capability(host, &ENERGY, [x - 3, y, z], Some(Direction::East))
+            .expect("source cube ENERGY");
+        let cable = level
+            .capability(host, &ENERGY, [x - 2, y, z], Some(Direction::West))
+            .expect("universal cable ENERGY");
+        let destination = level
+            .capability(host, &ENERGY, [x, y, z], Some(Direction::West))
+            .expect("destination cube ENERGY");
+        assert_eq!(source.capacity(host), 5_000);
+        assert_eq!(destination.capacity(host), 5_000);
+        if cable.capacity(host) != 16_000 {
+            return false;
+        }
+        if !reopen() && !self.seeded.load(Ordering::Relaxed) {
+            assert_eq!(source.amount(host), 0);
+            assert_eq!(destination.amount(host), 0);
+            assert_eq!(cable.amount(host), 0);
+            // Normal connections can emit into either cube. Fill the upstream cube so
+            // only the destination can accept the 400 J from the network.
+            host.transaction(|host, tx| -> Result<(), ()> {
+                assert_eq!(source.insert(host, tx, 5_000).unwrap(), 5_000);
+                assert_eq!(destination.insert(host, tx, 4_600).unwrap(), 4_600);
+                assert_eq!(cable.insert(host, tx, 1_000).unwrap(), 1_000);
+                Ok(())
+            })
+            .expect("commit power fixture");
+            self.seeded.store(true, Ordering::Relaxed);
+            return false;
+        }
+        let stored = (
+            source.amount(host),
+            destination.amount(host),
+            cable.amount(host),
+        );
+        if stored == (5_000, 4_600, 1_000) && !reopen() {
+            return false;
+        }
+        assert_eq!(stored, (5_000, 5_000, 600), "source, destination, network");
+        true
+    }
+
     fn mark(&self, phase: &str) {
         let path = PathBuf::from(std::env::var_os("PA_RESULT").expect("the runner sets PA_RESULT"));
         std::fs::write(path, phase).expect("the process marker");
@@ -106,7 +156,7 @@ impl Hooks for PowerObserver {
         event: &mut PlayerContainerOpenEvent<'_>,
     ) {
         let plan = plan();
-        if plan.scenario || event.menu_type != plan.menu_type {
+        if event.menu_type != plan.menu_type {
             return;
         }
         let (Some(menu), Some(pos)) = (event.menu, event.pos) else {
@@ -152,11 +202,6 @@ impl Hooks for PowerObserver {
             return;
         }
         let plan = plan();
-        if plan.scenario {
-            self.done.store(true, Ordering::Relaxed);
-            self.mark(if reopen() { "reopen" } else { "first open" });
-            return;
-        }
         let (menu, level, pos) = {
             let guard = self.open.lock().expect("open lock");
             let Some(open) = guard.as_ref() else {
@@ -164,7 +209,7 @@ impl Hooks for PowerObserver {
             };
             (open.menu, open.level, open.pos)
         };
-        if event.level != level {
+        if event.level != level || (plan.scenario && !self.check_transfer(host, level, pos)) {
             return;
         }
         assert!(
@@ -182,14 +227,7 @@ impl Hooks for PowerObserver {
             return;
         }
         let plan = plan();
-        if plan.scenario {
-            if !self.done.load(Ordering::Relaxed) {
-                return;
-            }
-            let marker =
-                PathBuf::from(std::env::var_os("PA_RESULT").expect("the runner sets PA_RESULT"));
-            std::fs::write(marker.with_extension("client"), b"synced").expect("client marker");
-            self.client_synced.store(true, Ordering::Relaxed);
+        if plan.scenario && !self.done.load(Ordering::Relaxed) {
             return;
         }
         let Some(menu) = host
@@ -227,8 +265,8 @@ mod tests {
     use mekanism_transmitter_blocks::{TransmitterState, TransmitterType};
     use mod_api::prelude::ItemsHost;
     use mod_api::{
-        Compound, Direction, EnergyHandler, Host, HostTransaction, ITEM_ENERGY, Identifier,
-        ItemResource, ItemStack, ModEntry, Tag, TransactionError,
+        Compound, Host, ITEM_ENERGY, Identifier, ItemResource, ItemStack, ModEntry, Tag,
+        TransactionError,
     };
     use std::collections::HashMap;
     use std::sync::atomic::AtomicI64;

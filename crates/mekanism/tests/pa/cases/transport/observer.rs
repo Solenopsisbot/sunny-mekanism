@@ -6,6 +6,8 @@
 //!   across `first open` and `reopen`, seeds upgrade output slot 1 on first open (never on reopen),
 //!   guards against unbacked menu slots with a non-panicking `refused()` check, and verifies client
 //!   slot synchronization independently.
+//! * Routing opens the sorter and drives its GUI payloads. The server reads the three chest
+//!   handlers while the client checks the two destination windows independently on both runs.
 //! * Embedded `#[cfg(test)]` sandbox suite over production `mekanism-transporter`,
 //!   `mekanism-transmitter-blocks`, `mekanism-content`, `mekanism-tile`, `mekanism`, and
 //!   `mekanism-test-host`:
@@ -75,6 +77,39 @@ fn stack(host: &dyn Host, id: &str, count: i32) -> ItemStack {
     ItemStack::new(key, count).unwrap_or_else(|| panic!("{id:?} x {count}: empty stack"))
 }
 
+// PacketGuiInteract encodes the wrapped interaction ordinal as a u32.
+#[derive(mod_api::Wire)]
+struct SorterButton {
+    interaction: u32,
+    pos: mod_api::BlockPos,
+    extra: i32,
+}
+
+fn chest_matches(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], count: i64) -> bool {
+    let Some(items) = level.capability(host, &mod_api::ITEMS, pos, None) else {
+        return false;
+    };
+    items.size(host) == 27
+        && items.amount(host, 0) == count
+        && (count == 0
+            || items.resource(host, 0)
+                == Some(ItemResource::of(&stack(host, "minecraft:stone", 1))))
+        && (1..27).all(|slot| items.amount(host, slot) == 0)
+}
+
+fn route_matches(host: &mut dyn ServerHost, level: LevelRef, [x, y, z]: [i32; 3]) -> bool {
+    let Some(sorter) = host.block_entity(level, [x, y, z]) else {
+        return false;
+    };
+    // Four base trackers, then auto-eject, round robin, single item and colour.
+    sorter
+        .data_slots(host)
+        .is_some_and(|data| data.get(4..7) == Some(&[1, 1, 1]))
+        && chest_matches(host, level, [x - 1, y, z], 0)
+        && chest_matches(host, level, [x + 3, y, z], 2)
+        && chest_matches(host, level, [x + 2, y, z + 1], 2)
+}
+
 struct Open {
     menu: MenuRef,
     level: LevelRef,
@@ -87,6 +122,8 @@ pub struct TransportObserver {
     seeded: AtomicBool,
     done: AtomicBool,
     client_synced: AtomicBool,
+    client_sorter: AtomicBool,
+    first_chest: Mutex<Option<MenuRef>>,
 }
 
 impl TransportObserver {
@@ -170,7 +207,7 @@ impl TransportObserver {
                 .iter()
                 .find(|&&(at, _, _)| at == slot)
                 .map(|&(_, id, count)| stack(&*host, id, count));
-            menu.slot(host, slot).flatten() == expected
+            menu.slot(host, slot) == Some(expected)
         })
     }
 
@@ -188,7 +225,7 @@ impl Hooks for TransportObserver {
         event: &mut PlayerContainerOpenEvent<'_>,
     ) {
         let plan = plan();
-        if plan.scenario || event.menu_type != plan.block {
+        if event.menu_type != plan.block {
             return;
         }
         let (Some(menu), Some(pos)) = (event.menu, event.pos) else {
@@ -221,6 +258,28 @@ impl Hooks for TransportObserver {
                 plan.block
             );
             self.seed(host, entity, menu, plan);
+            if plan.scenario {
+                let [x, y, z] = pos;
+                let source = [x - 1, y, z];
+                for at in [source, [x + 3, y, z], [x + 2, y, z + 1]] {
+                    assert!(
+                        chest_matches(host, level, at, 0),
+                        "expected empty chest at {at:?}"
+                    );
+                }
+                let stone = ItemResource::of(&stack(host, "minecraft:stone", 1));
+                let input = ItemPlace::BlockEntity {
+                    level,
+                    pos: source,
+                    side: None,
+                    slot: 0,
+                };
+                host.transaction(|host, tx| -> Result<(), ()> {
+                    assert_eq!(input.insert(host, tx, &stone, 4).expect("seed source"), 4);
+                    Ok(())
+                })
+                .expect("commit routing input");
+            }
         }
         *self.open.lock().expect("open lock") = Some(Open { menu, level, pos });
     }
@@ -233,11 +292,6 @@ impl Hooks for TransportObserver {
             return;
         }
         let plan = plan();
-        if plan.scenario {
-            self.done.store(true, Ordering::Relaxed);
-            self.mark(if reopen() { "reopen" } else { "first open" });
-            return;
-        }
         let (menu, level, pos) = {
             let guard = self.open.lock().expect("open lock");
             let Some(open) = guard.as_ref() else {
@@ -245,7 +299,10 @@ impl Hooks for TransportObserver {
             };
             (open.menu, open.level, open.pos)
         };
-        if event.level != level || !self.rows_match(host, menu, plan) {
+        if event.level != level
+            || !self.rows_match(host, menu, plan)
+            || (plan.scenario && !route_matches(host, level, pos))
+        {
             return;
         }
         assert!(
@@ -262,32 +319,60 @@ impl Hooks for TransportObserver {
             return;
         }
         let plan = plan();
-        if plan.scenario {
-            if !self.done.load(Ordering::Relaxed) {
-                return;
-            }
-            let marker =
-                PathBuf::from(std::env::var_os("PA_RESULT").expect("the runner sets PA_RESULT"));
-            std::fs::write(marker.with_extension("client"), b"synced").expect("client marker");
-            self.client_synced.store(true, Ordering::Relaxed);
-            return;
-        }
         let Some(menu) = host
             .local_player()
             .and_then(|player| player.container_menu(host))
         else {
             return;
         };
-        if menu.kind(host).flatten().as_deref() != Some(plan.block) {
-            return;
-        }
-        for slot in 0..2 {
-            let expected = plan
-                .upgrades
-                .iter()
-                .find(|&&(at, _, _)| at == slot)
-                .map(|&(_, id, count)| stack(&*host, id, count));
-            if menu.slot(host, slot).flatten() != expected {
+        let kind = menu.kind(host).flatten();
+        if plan.scenario && self.client_sorter.load(Ordering::Relaxed) {
+            if kind.as_deref() != Some("minecraft:generic_9x3")
+                || menu.slot(host, 0) != Some(Some(stack(host, "minecraft:stone", 2)))
+                || !(1..27).all(|slot| menu.slot(host, slot) == Some(None))
+            {
+                return;
+            }
+            let mut first = self.first_chest.lock().expect("client chest");
+            if *first.get_or_insert(menu) == menu {
+                return;
+            }
+        } else {
+            if kind.as_deref() != Some(plan.block) {
+                return;
+            }
+            for slot in 0..2 {
+                let expected = plan
+                    .upgrades
+                    .iter()
+                    .find(|&&(at, _, _)| at == slot)
+                    .map(|&(_, id, count)| stack(&*host, id, count));
+                if menu.slot(host, slot) != Some(expected) {
+                    return;
+                }
+            }
+            if plan.scenario {
+                let Some([x, y, z]) = host.screen_pos() else {
+                    return;
+                };
+                if !reopen() {
+                    // Configure round robin and single-item before enabling auto-eject.
+                    for interaction in [43, 44, 13] {
+                        let button = SorterButton {
+                            interaction,
+                            pos: mod_api::BlockPos::new(x, y, z),
+                            extra: 0,
+                        };
+                        let bytes =
+                            mod_api::encode_payload(&button, 64).expect("encode sorter button");
+                        host.send_payload_to_server(
+                            &mod_api::PayloadId("mekanism:gui_interact".into()),
+                            mod_api::PayloadBytes(bytes),
+                        )
+                        .expect("send sorter button");
+                    }
+                }
+                self.client_sorter.store(true, Ordering::Relaxed);
                 return;
             }
         }

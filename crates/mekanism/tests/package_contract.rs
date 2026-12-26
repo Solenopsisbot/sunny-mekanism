@@ -1899,6 +1899,7 @@ fn four_module_double_load_reload_shutdown_leaves_zero_stale_state() {
                 .resolve_items(resolved_items.iter().cloned())
                 .unwrap();
             let mut host = TestHost::from(fake);
+            host.view_distance = Some(10);
             let level = host.fake.level.level();
             let _player = host.fake.players.join(player_uuid, cycle, level);
             let resolved_item_keys: Vec<ItemKey> = resolved_items
@@ -2158,7 +2159,35 @@ fn four_module_double_load_reload_shutdown_leaves_zero_stale_state() {
                     world_running: true,
                 },
             );
-            mod_api::dispatch_level_tick_post(HostSide::Server(&mut host), level);
+            // Drive the real level hook between tile ticks. Calling tick_level directly
+            // would hide a missing subscription and leave both cables as orphans in game.
+            {
+                use mekanism_api::tier::BaseTier;
+                use mekanism_transmitter_blocks::networks::with_level_networks;
+                use mekanism_transmitter_blocks::{TransmitterState, TransmitterType, tile};
+
+                let a = [1, 64, 0];
+                let b = [2, 64, 0];
+                with_level_networks(level, |nets| {
+                    for pos in [a, b] {
+                        host.signals.insert((level, pos), false);
+                        let cable =
+                            TransmitterState::new(TransmitterType::UniversalCable, BaseTier::Basic);
+                        nets.join(pos, cable, None);
+                    }
+                    for pos in [a, b] {
+                        nets.tick_tile(&mut host, pos);
+                    }
+                })
+                .unwrap();
+                mod_api::dispatch_level_tick_post(HostSide::Server(&mut host), level);
+                tile::server_tick(&mut host, level, a).unwrap();
+                with_level_networks(level, |nets| {
+                    let network = nets.save(a).unwrap().1.network.expect("first cable joined");
+                    assert_eq!(nets.save(b).unwrap().1.network, Some(network));
+                })
+                .unwrap();
+            }
             mod_api::dispatch_server_tick(
                 &mut host,
                 &tick_ctx,
@@ -2207,6 +2236,12 @@ fn four_module_double_load_reload_shutdown_leaves_zero_stale_state() {
 
             // 6. Server level unload + shutdown -> zero stale state survives.
             mod_api::dispatch_level_unload(&mut host, "minecraft:overworld");
+            mekanism_transmitter_blocks::networks::with_level_networks(level, |nets| {
+                assert!(nets.save([1, 64, 0]).is_none());
+                assert!(nets.save([2, 64, 0]).is_none());
+            })
+            .unwrap();
+            mekanism_transmitter_blocks::networks::forget_level(level);
             mod_api::dispatch_server_stopped(&mut host, false);
 
             let panics = mod_api::__private::take_hook_panics();
