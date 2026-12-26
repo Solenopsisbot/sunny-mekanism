@@ -937,9 +937,6 @@ impl<R: FactoryRecipe> FactoryMachine<R> {
         // bar read it through the readout); each arrow reads its own row from `self.errors`.
         let lit = self.errors.global_errors();
         self.machine.errors.record(&lit);
-        for monitor in &mut self.monitors {
-            monitor.persist();
-        }
         // `sendUpdatePacket` stays false for a machine (`TileEntityMekanism.onUpdateServer`).
         false
     }
@@ -1038,8 +1035,7 @@ impl<R: FactoryRecipe> FactoryMachine<R> {
             let state = self.machine.state.lock();
             state.write(self.machine.facts, tag);
         }
-        for (index, monitor) in self.monitors.iter_mut().enumerate() {
-            monitor.persist();
+        for (index, monitor) in self.monitors.iter().enumerate() {
             let mut child = Compound::new();
             monitor.save(&mut child);
             save_recipes_used(&self.process_recipes, index, &mut child);

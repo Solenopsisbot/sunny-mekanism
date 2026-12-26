@@ -136,18 +136,12 @@ impl<R: MachineRecipe> ProgressMachine<R> {
             kind,
             caches,
         } = self;
-        let ran = {
-            let mut machine_side = Adapter::<R> {
-                machine,
-                kind,
-                marker: PhantomData,
-            };
-            caches.update_and_process(&mut machine_side, 0, host, generation)
+        let mut machine_side = Adapter::<R> {
+            machine,
+            kind,
+            marker: PhantomData,
         };
-        // `saveAdditional`'s `progress` follows the cache every tick, so a save or a sync reads the
-        // tick the machine is really on.
-        self.machine.monitor.persist();
-        ran
+        caches.update_and_process(&mut machine_side, 0, host, generation)
     }
 
     /// The cache at `cache_index`, for a menu or a test (`recipeCacheLookupMonitor`).

@@ -139,7 +139,21 @@ fn the_final_enrichment_tick_settles_input_and_result_together() {
         let slots = machine.machine.machine.slots.container_slots();
         put(&slots[0], item("minecraft:clay", 2));
         charge(&mut host, &machine.machine.machine);
-        run(&mut machine, &mut host, 199);
+        for tick in 1..=199 {
+            host.transaction(|host, _| -> Result<(), ()> {
+                machine.tick(host);
+                assert_eq!(
+                    machine.machine.machine.monitor.saved_operating_ticks(),
+                    tick - 1
+                );
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(
+                machine.machine.machine.monitor.saved_operating_ticks(),
+                tick
+            );
+        }
         assert_eq!(held(&slots[0]), Some(item("minecraft:clay", 2)));
         assert!(slots[1].is_empty());
         assert_eq!(machine.machine.machine.monitor.read(), 199);
@@ -150,6 +164,10 @@ fn the_final_enrichment_tick_settles_input_and_result_together() {
             assert_eq!(held(&slots[1]), Some(item("minecraft:clay_ball", 4)));
             commit.then_some(()).ok_or(())
         });
+        assert_eq!(
+            machine.machine.machine.monitor.saved_operating_ticks(),
+            if commit { 0 } else { 199 }
+        );
         if commit {
             settled.unwrap();
             assert_eq!(held(&slots[0]), Some(item("minecraft:clay", 1)));

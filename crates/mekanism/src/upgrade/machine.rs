@@ -1200,8 +1200,7 @@ fn extract_factory_payload(
                 .ok_or(UpgradeError::MissingResident)?;
             let sorting = fm.is_sorting();
             let mut monitors = Vec::with_capacity(fm.monitors.len());
-            for monitor in &mut fm.monitors {
-                monitor.persist();
+            for monitor in &fm.monitors {
                 monitors.push(progress_monitor_with_ticks(monitor.saved_operating_ticks()));
             }
             let processes = fm.processes();

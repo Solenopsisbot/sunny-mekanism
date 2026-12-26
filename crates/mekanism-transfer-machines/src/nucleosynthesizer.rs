@@ -306,7 +306,6 @@ impl Nucleosynthesizer {
         }
         let after = self.machine.machine.energy.amount_as_long();
         self.client_energy_used = i64::from(0).max(before - after).min(i64::from(i32::MAX)) as i32;
-        self.machine.machine.monitor.persist();
         false
     }
 

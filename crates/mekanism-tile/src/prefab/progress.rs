@@ -80,9 +80,8 @@ impl Progress {
 
 /// `ProgressRecipeCacheLookupMonitor`: the saved operating ticks and their sync.
 ///
-/// The counter is both the tile's saved `progress` and a value a `'static` callback writes, so it
-/// is one [`SharedState`] field plus an atomic a callback can close over; [`Self::persist`] copies
-/// the atomic into the saved field on the way out.
+/// The recipe updates the menu counter and the tile's saved progress together when
+/// the outermost transaction commits. The tile tick can return before that happens.
 pub struct ProgressMonitor {
     state: SharedState,
     counter: OperatingTicks,
@@ -110,9 +109,11 @@ impl ProgressMonitor {
     /// Sets what `setOperatingTicksChanged` runs: the counter, so a menu can read it.
     pub fn apply<R: MekanismRecipe + 'static>(&self, recipe: &mut dyn CachedRecipe<R>) {
         let counter = self.counter.clone();
-        recipe
-            .core_mut()
-            .set_operating_ticks_changed(move |ticks| store_operating_ticks(&counter, ticks));
+        let state = self.state.clone_handle();
+        recipe.core_mut().set_operating_ticks_changed(move |ticks| {
+            state.lock().progress = ticks;
+            store_operating_ticks(&counter, ticks);
+        });
     }
 
     /// The menu's `SyncableInt` read of the counter.

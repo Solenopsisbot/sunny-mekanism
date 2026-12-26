@@ -23,9 +23,7 @@ use mod_api::{Compound, JavaString, Tag};
 
 /// The saved operating ticks of one recipe cache (`ProgressRecipeCacheLookupMonitor`).
 pub struct ProcessMonitor {
-    /// `operatingTicks`: what the save reads, kept current by [`Self::persist`].
-    saved: i32,
-    /// The live counter the cached recipe writes, so a menu can read it without a lock.
+    /// Menus, saves and replacement recipes all read the same committed tick count.
     counter: OperatingTicks,
 }
 
@@ -33,19 +31,17 @@ impl ProcessMonitor {
     /// A monitor that has run nothing.
     pub fn new() -> Self {
         Self {
-            saved: 0,
             counter: operating_ticks(),
         }
     }
 
     /// `getSavedOperatingTicks(cacheIndex)`.
-    pub const fn saved_operating_ticks(&self) -> i32 {
-        self.saved
+    pub fn saved_operating_ticks(&self) -> i32 {
+        self.read()
     }
 
     /// `inheritSavedOperatingTicks`: the value a load read.
     pub fn inherit_saved_operating_ticks(&mut self, operating_ticks: i32) {
-        self.saved = operating_ticks;
         store_operating_ticks(&self.counter, operating_ticks);
     }
 
@@ -68,16 +64,11 @@ impl ProcessMonitor {
         self.counter.clone()
     }
 
-    /// Copies the live counter into the saved field, before a save or a sync.
-    pub fn persist(&mut self) {
-        self.saved = self.read();
-    }
-
     /// `saveAdditional`: `progress` inside this cache's compound.
     pub fn save(&self, tag: &mut Compound) {
         tag.insert(
             JavaString::from(mekanism_api::serialization_constants::PROGRESS),
-            Tag::Int(self.saved),
+            Tag::Int(self.read()),
         );
     }
 
@@ -110,9 +101,8 @@ mod tests {
         assert_eq!(monitor.saved_operating_ticks(), 77);
         assert_eq!(monitor.read(), 77);
 
-        // What the cached recipe reports is what a save keeps, once the tick persists it.
+        // What the cached recipe reports is what a save keeps, even after a nested tick.
         store_operating_ticks(&monitor.counter, 90);
-        monitor.persist();
         let mut tag = Compound::new();
         monitor.save(&mut tag);
         assert!(matches!(
