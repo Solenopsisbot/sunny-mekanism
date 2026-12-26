@@ -13,7 +13,7 @@ from unittest.mock import patch
 import zlib
 
 from region import Number, block_entity, handler, verify_storage
-from run import ISOLATED_ENV_KEYS, exercise, main, verify_markers
+from run import ISOLATED_ENV_KEYS, exercise, main, verify_hook_logs, verify_markers
 from runner_source import CHAMBER, FIXTURE, MODS, Scenario, discover, installed, stage_packages
 
 
@@ -127,6 +127,22 @@ class SavedRows(unittest.TestCase):
 
 
 class Runner(unittest.TestCase):
+    def test_caught_hook_failure_invalidates_successful_process_markers(self):
+        with TemporaryDirectory() as root:
+            marker = Path(root) / "open-0"
+            marker.write_text("first open")
+            marker.with_suffix(".client").write_text("synced")
+            verify_markers(marker, "first open")
+            game = Path(root) / "game-0-guest-observer"
+            log = game / "isolated-home/logs/latest.log"
+            log.parent.mkdir(parents=True)
+            log.write_text("[Server thread/WARN]: optional content missing\n")
+            verify_hook_logs(game)
+            log.write_text("[Server thread/ERROR]: [mod_vocab::runtime] mod pa_observer "
+                           "panicked in hook level_tick_pre and has been disabled\n")
+            with self.assertRaisesRegex(AssertionError, "guest-observer.*level_tick_pre"):
+                verify_hook_logs(game)
+
     def test_chamber_requires_carry_output_from_its_own_worktree(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

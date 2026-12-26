@@ -33,6 +33,16 @@ def verify_markers(marker, phase):
             raise AssertionError(f"{path.name}: expected {expected!r}, got {actual!r}")
 
 
+def verify_hook_logs(game):
+    """A caught panic can disable one hook while another still writes its marker."""
+    for pattern in ("*/logs/latest.log", "logs/latest.log"):
+        for path in game.glob(pattern):
+            with path.open(errors="replace") as log:
+                for line in log:
+                    if "[mod_vocab::runtime] mod " in line and " panicked in hook " in line:
+                        raise AssertionError(f"{game.name}: {line.strip()}")
+
+
 def _isolated_env(game, marker, name, session):
     env = os.environ.copy()
     for key in ISOLATED_ENV_KEYS:
@@ -147,6 +157,7 @@ def game_process(exe, ctl, resources, root, saves, session, name, *, local_view=
             status = process.wait(timeout=60)
             if status:
                 raise RuntimeError(f"game quit with status {status}")
+            verify_hook_logs(game)
         finally:
             if process.poll() is None:
                 process.kill()
@@ -179,6 +190,7 @@ def guest_process(exe, ctl, resources, root, session, name, guest_name, port):
             status = process.wait(timeout=60)
             if status:
                 raise RuntimeError(f"guest {guest_name} quit with status {status}")
+            verify_hook_logs(game)
         finally:
             if process.poll() is None:
                 process.kill()
