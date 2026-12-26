@@ -2,18 +2,17 @@
 
 //! P79 PA observer for `laser-tractor-beam`, `laser-amplifier`, and `laser-beam-scenario`.
 //!
-//! Observes the production `mekanism::laser_hits` residents across first open and process reopen:
-//! - On first open, seeds collector slots/energy through valid resident transactions (never after
-//!   reopen) and verifies that the shipped menus expose the expected slot and data-slot counts.
-//! - On reopen, asserts that persisted collector contents match without duplicated drops, and
-//!   writes the `PA_RESULT` server/client markers only when every check passes.
+//! The chain scenario charges only the source and supplies two loose item stacks.
+//! Both processes check the server and client menus. Only the standalone tractor
+//! case inserts directly into the collector.
 
 use mekanism::laser_hits::{self, LaserKind};
 use mekanism_api::AutomationType;
 use mekanism_api::resource::{LargeResourceStack, ResourceContainer};
 use mod_api::{
-    ClientHost, ClientTickPostEvent, Hooks, HostSide, HostTransaction, Identifier, ItemResource,
-    ItemStack, LevelTickPostEvent, PlayerContainerOpenEvent, ServerHost,
+    ClientHost, ClientTickPostEvent, EntityRef, Hooks, Host, HostSide, HostTransaction, Identifier,
+    ItemResource, ItemStack, LevelRef, LevelTickPostEvent, MenuRef, PlayerContainerOpenEvent,
+    ServerHost,
 };
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -25,7 +24,8 @@ const TRACTOR_SEEDS: &[(usize, &str, i32)] =
 #[derive(Default)]
 struct State {
     seeded: bool,
-    target_pos: Option<[i32; 3]>,
+    open: Option<(LevelRef, [i32; 3], MenuRef)>,
+    pickups: Vec<EntityRef>,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -78,17 +78,22 @@ impl Hooks for LaserObserver {
         };
 
         let mut guard = STATE.lock().unwrap_or_else(|p| p.into_inner());
-        let state = guard.get_or_insert_with(|| State {
-            seeded: false,
-            target_pos: Some(pos),
-        });
-        state.target_pos = Some(pos);
+        let state = guard.get_or_insert_with(State::default);
+        let scenario = std::env::var("PA_CASE").as_deref() == Ok("laser-beam-scenario");
+        if scenario {
+            let Some(menu) = event.menu else { return };
+            if resident.kind() != LaserKind::TractorBeam {
+                return;
+            }
+            state.open = Some((level, pos, menu));
+        }
 
         if resident.kind() == LaserKind::TractorBeam {
             if !reopen && !state.seeded {
-                // Seed first-open collector contents + upgrade window output through a transaction.
+                // The chain must fill its own collector. Both fixtures include upgrade output.
                 let seeded = host.transaction(|host, tx| -> Result<(), String> {
-                    for &(slot_idx, item_id, count) in TRACTOR_SEEDS {
+                    let direct_inputs = if scenario { &[][..] } else { TRACTOR_SEEDS };
+                    for &(slot_idx, item_id, count) in direct_inputs {
                         let id = Identifier::parse(item_id).map_err(|e| e.to_string())?;
                         let key = host
                             .item_key(&id)
@@ -126,9 +131,39 @@ impl Hooks for LaserObserver {
                     return;
                 }
                 let _ = entity.set_changed(host);
+                if scenario {
+                    // Send a single 20 J pulse through both receptors. Keep the two
+                    // drops at beam height across different block-entity tick orders.
+                    let [x, y, z] = pos;
+                    let source = host
+                        .block_entity(level, [x - 6, y, z])
+                        .and_then(|be| laser_hits::resident_of(host, be))
+                        .expect("laser source");
+                    assert_eq!(source.kind(), LaserKind::Laser);
+                    for &(index, id, count) in TRACTOR_SEEDS {
+                        let pickup = stack(host, id, count);
+                        let drop = level
+                            .spawn_item_with_motion(
+                                host,
+                                f64::from(x) + 1.5 + index as f64,
+                                f64::from(y) + 0.48,
+                                f64::from(z) + 0.5,
+                                pickup,
+                                [0.0, 0.06, 0.0],
+                                32767,
+                            )
+                            .expect("spawn pickup")
+                            .expect("pickup handle");
+                        state.pickups.push(drop);
+                    }
+                    source.energy().set_energy(20, None).expect("charge laser");
+                }
                 state.seeded = true;
             }
 
+            if scenario {
+                return;
+            }
             // Verify exact slot contents without duplication on both first open and reopen.
             let total: i32 = resident
                 .tractor_slots()
@@ -159,19 +194,85 @@ impl Hooks for LaserObserver {
         }
     }
 
-    fn level_tick_post(&self, side: HostSide<'_>, _event: &mut LevelTickPostEvent) {
-        if matches!(side, HostSide::Server(_))
-            && std::env::var("PA_CASE").as_deref() == Ok("laser-beam-scenario")
-            && !SERVER_DONE.swap(true, Ordering::SeqCst)
-        {
-            let reopen = std::env::var("PA_REOPEN").is_ok();
-            write_marker(false, if reopen { "reopen" } else { "first open" });
+    fn level_tick_post(&self, side: HostSide<'_>, event: &mut LevelTickPostEvent) {
+        let HostSide::Server(host) = side else { return };
+        if SERVER_DONE.load(Ordering::SeqCst) {
+            return;
         }
+        let guard = STATE.lock().unwrap_or_else(|p| p.into_inner());
+        let Some(state) = guard.as_ref() else { return };
+        let Some((level, [x, y, z], menu)) = state.open else {
+            return;
+        };
+        if event.level != level || !tractor_matches(host, menu) {
+            return;
+        }
+        let reopen = std::env::var("PA_REOPEN").is_ok();
+        if !reopen
+            && (!state.seeded
+                || state.pickups.len() != 2
+                || state
+                    .pickups
+                    .iter()
+                    .any(|item| item.position(host).is_some()))
+        {
+            return;
+        }
+        for (offset, kind) in [
+            (6, LaserKind::Laser),
+            (3, LaserKind::Amplifier),
+            (0, LaserKind::TractorBeam),
+        ] {
+            let Some(tile) = host
+                .block_entity(level, [x - offset, y, z])
+                .and_then(|be| laser_hits::resident_of(host, be))
+            else {
+                return;
+            };
+            if tile.kind() != kind || tile.energy().amount_as_long() != 0 {
+                return;
+            }
+        }
+        SERVER_DONE.store(true, Ordering::SeqCst);
+        write_marker(false, if reopen { "reopen" } else { "first open" });
     }
 
-    fn client_tick_post(&self, _host: &mut dyn ClientHost, _event: &mut ClientTickPostEvent) {
-        if SERVER_DONE.load(Ordering::SeqCst) && !CLIENT_DONE.swap(true, Ordering::SeqCst) {
-            write_marker(true, "synced");
+    fn client_tick_post(&self, host: &mut dyn ClientHost, _event: &mut ClientTickPostEvent) {
+        if !SERVER_DONE.load(Ordering::SeqCst) || CLIENT_DONE.load(Ordering::SeqCst) {
+            return;
         }
+        if std::env::var("PA_CASE").as_deref() == Ok("laser-beam-scenario") {
+            let Some(menu) = host.local_player().and_then(|p| p.container_menu(host)) else {
+                return;
+            };
+            if menu.kind(host).flatten().as_deref() != Some(laser_hits::TRACTOR_BEAM_ID)
+                || !tractor_matches(host, menu)
+            {
+                return;
+            }
+        }
+        CLIENT_DONE.store(true, Ordering::SeqCst);
+        write_marker(true, "synced");
     }
+}
+
+fn stack(host: &dyn Host, id: &str, count: i32) -> ItemStack {
+    let key = host
+        .item_key(&Identifier::parse(id).unwrap())
+        .expect("registered pickup");
+    ItemStack::new(key, count as u32).expect("nonempty pickup")
+}
+
+fn tractor_matches(host: &dyn Host, menu: MenuRef) -> bool {
+    (0..29).all(|slot| {
+        let expected = match slot {
+            1 => Some(stack(host, "minecraft:iron_ingot", 1)),
+            2 | 3 => {
+                let (_, id, count) = TRACTOR_SEEDS[slot - 2];
+                Some(stack(host, id, count))
+            }
+            _ => None,
+        };
+        menu.slot(host, slot) == Some(expected)
+    })
 }

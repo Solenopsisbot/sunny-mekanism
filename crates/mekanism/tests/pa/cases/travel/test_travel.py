@@ -75,7 +75,7 @@ def _write_synthetic_travel_region(
     *,
     frequency=PAIR_FREQUENCY,
     energy_tag_kind="q",
-    energy_amount=782,
+    energy_amount=1_000,
     extra_handler=False,
 ):
     region = save_dir / "dimensions/minecraft/overworld/region"
@@ -88,7 +88,7 @@ def _write_synthetic_travel_region(
             _nbt_int("y", y),
             _nbt_int("z", z),
             _nbt_field(8, "id", _nbt_string(TELEPORTER_BLOCK)),
-            _nbt_field(8, "control_type", _nbt_string("ignored")),
+            _nbt_field(8, "control_type", _nbt_string("disabled")),
             _nbt_field(
                 10,
                 "component_frequency",
@@ -97,6 +97,7 @@ def _write_synthetic_travel_region(
                         10,
                         "teleporter",
                         _nbt_compound(
+                            _nbt_field(11, "owner", struct.pack(">iiiii", 4, 0, 0, 0, 73)),
                             _nbt_field(8, "name", _nbt_string(frequency)),
                             _nbt_field(8, "security_mode", _nbt_string("public")),
                         ),
@@ -249,7 +250,7 @@ class TravelPACases(unittest.TestCase):
             )
             verify_storage(be, TELEPORTER_HANDLERS, TELEPORTER_UPGRADES)
             verify_teleporter_frequency_and_energy(
-                be, expected_frequency=PAIR_FREQUENCY, min_energy=782
+                be, expected_frequency=PAIR_FREQUENCY, expected_energy=1_000
             )
 
             # Uppercase `Items` in component_upgrade must fail.
@@ -263,6 +264,13 @@ class TravelPACases(unittest.TestCase):
             extra["Items"].append(handler(1, "minecraft:stone", 1))
             with self.assertRaises(AssertionError):
                 verify_storage(extra, TELEPORTER_HANDLERS, TELEPORTER_UPGRADES)
+
+        for amount in (999, 1_001):
+            with self.subTest(amount=amount), TemporaryDirectory() as tmp:
+                save_dir = Path(tmp)
+                _write_synthetic_travel_region(save_dir, source_pos, dest_pos, energy_amount=amount)
+                with self.assertRaises(AssertionError):
+                    inspect_travel_pair_save(save_dir, witness)
 
         # Decoy frequency must be rejected.
         with TemporaryDirectory() as tmp:

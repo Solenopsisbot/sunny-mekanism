@@ -3,7 +3,7 @@
 Java oracles (`mekanism-src@ae01d09a2753`):
 - `TileEntityBasicLaser.java:127-331, 379-415`: beam clip, nearest-first entity sort, shield
   blocking, armor dissipation/refraction, receptor transfer, block digging.
-- `TileEntityLaser.java:12-33`: fires `energyPerTick` (default 10,000 J/tick), `BACK_ONLY` energy.
+- `TileEntityLaser.java:12-33`: fires `energyPerTick` (default 20 J/tick), `BACK_ONLY` energy.
 - `TileEntityLaserAmplifier.java:68-124, 190-205`: `LASER_RECEPTOR`, delay counter, clamped
   `[minThreshold, maxThreshold]`, `RedstoneOutput` (`off`/`entity_detection`/`energy_contents`).
 - `TileEntityLaserTractorBeam.java:62-78, 115-175`: `LASER_RECEPTOR`, 27 `OutputInventorySlot`s
@@ -23,7 +23,7 @@ TRACTOR_BEAM_BLOCK = "mekanism:laser_tractor_beam"
 TRACTOR_SLOTS = 27
 
 # Expected saved rows after first-open collection in `laser-tractor-beam`:
-# slot 0 holds 64 stone (collected item + block drop), slot 1 holds 6 iron ingots (second pickup),
+# slot 0 holds 64 stone, slot 1 holds 6 iron ingots,
 # and upgrade window output slot 1 holds 1 iron ingot; no extra/duplicated rows appear across reopen.
 TRACTOR_HANDLERS = (
     handler(0, "minecraft:stone", 64),
@@ -36,13 +36,24 @@ AMPLIFIER_HANDLERS = ()
 AMPLIFIER_UPGRADES = ()
 
 
+def _open_tractor(command, tractor):
+    x, y, z = tractor
+    command("command", f"/tp @s {x + 0.5} {y} {z - 1.5}")
+    command("wait", "10")
+    command("look-at-block", *map(str, tractor))
+    command("wait", "2")
+    click = command("interact", *map(str, tractor))["block"]
+    if click["pos"] != list(tractor) or click["block"] != TRACTOR_BEAM_BLOCK:
+        raise AssertionError(f"missed tractor at {tractor}: {click}")
+
+
 def _drive_beam_scenario(command, prior_witness, reopen):
     """Places a Laser -> Amplifier -> Tractor Beam chain facing East on first open and reopens."""
     if prior_witness:
         origin = tuple(prior_witness["origin"])
         amp = tuple(prior_witness["amplifier"])
         tractor = tuple(prior_witness["tractor"])
-        command("wait", "10")
+        _open_tractor(command, tractor)
         return {"origin": origin, "amplifier": amp, "tractor": tractor}
 
     x, y, z = map(math.floor, command("state")["player"]["position"])
@@ -59,7 +70,9 @@ def _drive_beam_scenario(command, prior_witness, reopen):
         "command",
         f"/setblock {tractor[0]} {tractor[1]} {tractor[2]} {TRACTOR_BEAM_BLOCK}[facing=east]",
     )
-    command("wait", "20")
+    # Stop the beam just beyond both pickups, inside the cleared area.
+    command("command", f"/setblock {x + 9} {y} {z + 2} minecraft:bedrock")
+    _open_tractor(command, tractor)
     return {"origin": origin, "amplifier": amp, "tractor": tractor}
 
 

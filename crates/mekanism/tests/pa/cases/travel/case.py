@@ -55,31 +55,44 @@ ENTANGLOPORTER_HANDLERS = ()
 ENTANGLOPORTER_UPGRADES = (upgrade(1, "minecraft:iron_ingot", 2),)
 
 
-def _drive_travel_pair(command, prior_witness, reopen):
-    """Places two teleporters (source with a 9-block north frame, destination 5 blocks east)."""
-    if prior_witness:
-        source = tuple(prior_witness["source"])
-        dest = tuple(prior_witness["dest"])
-        command("wait", "10")
-        return {"source": source, "dest": dest}
-
+def _place_pair(command):
     x, y, z = map(math.floor, command("state")["player"]["position"])
     y += 4
     source = (x, y, z + 4)
     dest = (x + 5, y, z + 4)
-
-    command("command", f"/fill {x - 2} {y - 2} {z - 1} {x + 7} {y - 2} {z + 6} minecraft:stone")
-    command("command", f"/fill {x - 2} {y - 1} {z - 1} {x + 7} {y + 3} {z + 6} minecraft:air")
-    for dx, dy, dz in NORTH_FRAME_OFFSETS:
-        fx, fy, fz = source[0] + dx, source[1] + dy, source[2] + dz
-        command("command", f"/setblock {fx} {fy} {fz} {TELEPORTER_FRAME_BLOCK}")
-    command("command", f"/setblock {source[0]} {source[1]} {source[2]} {TELEPORTER_BLOCK}")
-    command("command", f"/setblock {dest[0]} {dest[1]} {dest[2]} {TELEPORTER_BLOCK}")
+    command("command", f"/fill {x - 2} {y - 1} {z - 1} {x + 7} {y - 1} {z + 7} minecraft:stone")
+    command("command", f"/fill {x - 2} {y} {z - 1} {x + 7} {y + 3} {z + 7} minecraft:air")
+    # A public frequency still needs an owner to create its manager entry on load.
+    frequency = ('component_frequency:{teleporter:{name:"' + PAIR_FREQUENCY
+                 + '",security_mode:"public",owner:[I;0,0,0,73]}}')
+    # The upgrade output is read-only to menu users. Load it through the component codec.
+    upgrade_output = ('component_upgrade:{items:[{container:1b,stored:{'
+                      'type:{id:"minecraft:iron_ingot",count:1},amount:2L}}]}')
+    for pos in (source, dest):
+        a, b, c = pos
+        for dx, dy, dz in NORTH_FRAME_OFFSETS:
+            command("command", f"/setblock {a+dx} {b+dy} {c+dz} {TELEPORTER_FRAME_BLOCK}")
+        payload = frequency + ("," + upgrade_output if pos == source else "")
+        command("command", f"/setblock {a} {b} {c} {TELEPORTER_BLOCK}{{{payload}}}")
     command("wait", "10")
     return {"source": source, "dest": dest}
 
 
-def verify_teleporter_frequency_and_energy(entity, *, expected_frequency, min_energy):
+def _drive_travel_pair(command, prior_witness, reopen):
+    witness = prior_witness if reopen else _place_pair(command)
+    x, y, z = witness["source"]
+    # Approach from the south, outside the opening and clear of the top frame.
+    command("command", f"/tp @s {x + 0.5} {y} {z + 2.5}")
+    command("wait", "10")
+    command("look-at-block", x, y, z)
+    command("wait", "2")
+    click = command("interact", x, y, z)["block"]
+    if click["pos"] != [x, y, z] or click["block"] != TELEPORTER_BLOCK:
+        raise AssertionError(f"missed source teleporter: {click}")
+    return witness
+
+
+def verify_teleporter_frequency_and_energy(entity, *, expected_frequency, expected_energy):
     """Verifies a saved teleporter's `component_frequency`, `energy_container`, and `control_type`."""
     freq_comp = entity.get("component_frequency")
     if not isinstance(freq_comp, dict):
@@ -91,19 +104,19 @@ def verify_teleporter_frequency_and_energy(entity, *, expected_frequency, min_en
         raise AssertionError(
             f"expected teleporter frequency {expected_frequency!r}, got {tele.get('name')!r}"
         )
-    if tele.get("security_mode") not in ("public", "private", "trusted"):
+    if tele.get("security_mode") != "public":
         raise AssertionError(f"invalid teleporter security_mode: {tele.get('security_mode')!r}")
 
     energy_comp = entity.get("energy_container")
     if not isinstance(energy_comp, dict):
         raise AssertionError(f"teleporter missing energy_container: {entity!r}")
     stored = energy_comp.get("stored")
-    if not isinstance(stored, Number) or stored.kind != "q" or stored.value < min_energy:
+    if not isinstance(stored, Number) or stored.kind != "q" or stored.value != expected_energy:
         raise AssertionError(
-            f"expected energy_container.stored long >= {min_energy}, got {stored!r}"
+            f"expected energy_container.stored long == {expected_energy}, got {stored!r}"
         )
     control = entity.get("control_type")
-    if control not in ("ignored", "high", "low", "disabled", "pulse"):
+    if control != "disabled":
         raise AssertionError(f"invalid teleporter control_type: {control!r}")
 
 
@@ -120,8 +133,10 @@ def inspect_travel_pair_save(save_dir, witness):
         be = block_entity(region, pos, TELEPORTER_BLOCK)
         verify_storage(be, handlers, upgrades)
         verify_teleporter_frequency_and_energy(
-            be, expected_frequency=PAIR_FREQUENCY, min_energy=1
+            be, expected_frequency=PAIR_FREQUENCY, expected_energy=1_000
         )
+        if be["component_frequency"]["teleporter"].get("owner") != ("i", (73).to_bytes(16, "big")):
+            raise AssertionError(f"{label}: wrong frequency owner")
         print(
             f"travel-pair-scenario: verified {label} at {pos} "
             f"(freq={PAIR_FREQUENCY!r}, stored={be['energy_container']['stored'].value})",

@@ -148,6 +148,24 @@ class LaserPACases(unittest.TestCase):
         self.assertIsInstance(cases["laser-amplifier"][0], Case)
         self.assertIsInstance(cases["laser-beam-scenario"][0], Scenario)
 
+    def test_reopen_interacts_with_saved_tractor_without_rebuilding_chain(self):
+        scenario, _ = discover()["laser-beam-scenario"]
+        witness = {"origin": (-6, 64, 2), "amplifier": (-3, 64, 2), "tractor": (0, 64, 2)}
+        opened = []
+
+        def command(verb, *args):
+            if verb == "command":
+                self.assertTrue(args[0].startswith("/tp @s "), args)
+            elif verb == "interact":
+                pos = tuple(map(int, args))
+                opened.append(pos)
+                return {"block": {"pos": list(pos), "block": TRACTOR_BEAM_BLOCK}}
+            else:
+                self.assertIn(verb, ("wait", "look-at-block"))
+
+        self.assertEqual(scenario.drive(command, witness, True), witness)
+        self.assertEqual(opened, [witness["tractor"]])
+
     def test_shipped_laser_menus_match_java_slot_layouts(self):
         amp_menu = json.loads((MENUS / "laser_amplifier.json").read_text())
         self.assertEqual(amp_menu["slots"], 0)

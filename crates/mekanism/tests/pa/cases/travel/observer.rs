@@ -226,11 +226,90 @@ impl TravelObserver {
         .unwrap_or_else(|error| panic!("{} commit seed: {error:?}", plan.block));
     }
 
+    fn pair([x, y, z]: [i32; 3]) -> [[i32; 3]; 2] {
+        [[x, y, z], [x + 5, y, z]]
+    }
+
+    fn charge_pair(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], menu: MenuRef) {
+        let ports = Self::pair(pos).map(|at| {
+            let port = level
+                .capability(host, &ENERGY, at, None)
+                .expect("pair energy");
+            assert_eq!(port.amount(host), 0, "initial charge at {at:?}");
+            port
+        });
+        let redstone = ItemResource::of(&stack(host, "minecraft:redstone", 1));
+        host.transaction(|host, tx| -> Result<(), ()> {
+            for port in &ports {
+                assert_eq!(
+                    port.insert(host, tx, 1_000).expect("charge teleporter"),
+                    1_000
+                );
+            }
+            let slot = ItemPlace::MenuSlot { menu, slot: 2 };
+            assert_eq!(
+                slot.insert(host, tx, &redstone, 1).expect("source handler"),
+                1
+            );
+            Ok(())
+        })
+        .expect("commit pair charge and source handler");
+    }
+
+    fn pair_ready(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> bool {
+        for at in Self::pair(pos) {
+            let state = level.block_state(host, at).expect("pair block");
+            assert_eq!(state.block().id(host), Some("mekanism:teleporter"));
+            let tile = host.block_entity(level, at).expect("resident pair");
+            let data = tile.data(host).expect("teleporter data");
+            let Some(mod_api::Tag::Compound(component)) = data.get(&"component_frequency".into())
+            else {
+                panic!("missing frequency at {at:?}");
+            };
+            let Some(mod_api::Tag::Compound(identity)) = component.get(&"teleporter".into()) else {
+                panic!("missing teleporter identity at {at:?}");
+            };
+            assert_eq!(
+                identity.get(&"name".into()),
+                Some(&mod_api::Tag::String("p73_pair".into()))
+            );
+            assert_eq!(
+                identity.get(&"security_mode".into()),
+                Some(&mod_api::Tag::String("public".into()))
+            );
+            assert_eq!(
+                identity.get(&"owner".into()),
+                Some(&mod_api::Tag::IntArray(vec![0, 0, 0, 73]))
+            );
+            let energy = level
+                .capability(host, &ENERGY, at, None)
+                .expect("resident energy");
+            assert_eq!(energy.amount(host), 1_000, "charge at {at:?}");
+            if at != pos {
+                assert!(
+                    tile.item_slot(host, 0)
+                        .expect("destination handler")
+                        .is_none()
+                );
+            }
+            // The last three tracker words are stored energy (high, low) and READY.
+            // READY requires a real frame and a peer in the live frequency manager.
+            let words = tile.data_slots(host).expect("teleporter trackers");
+            // Opening can run after this tick's tracker update.
+            if words.get(6..) != Some([0, 1_000, 4].as_slice()) {
+                eprintln!("waiting for charged READY teleporter at {at:?}: {words:?}");
+                return false;
+            }
+            assert_eq!(words[1], 0, "default redstone control at {at:?}");
+        }
+        true
+    }
+
     fn rows_match(&self, host: &mut dyn ServerHost, menu: MenuRef, plan: &Plan) -> bool {
         (0..plan.slots).all(|slot| {
             let expected =
                 Self::expected_for_slot(plan, slot).map(|(id, count)| stack(&*host, id, count));
-            menu.slot(host, slot).flatten() == expected
+            menu.slot(host, slot) == Some(expected)
         })
     }
 
@@ -248,7 +327,7 @@ impl Hooks for TravelObserver {
         event: &mut PlayerContainerOpenEvent<'_>,
     ) {
         let plan = plan();
-        if plan.scenario || event.menu_type != plan.block {
+        if event.menu_type != plan.block {
             return;
         }
         let (Some(menu), Some(pos)) = (event.menu, event.pos) else {
@@ -282,7 +361,11 @@ impl Hooks for TravelObserver {
                 "{} opened a second time in one process",
                 plan.block
             );
-            self.seed(host, level, pos, entity, menu, plan);
+            if plan.scenario {
+                Self::charge_pair(host, level, pos, menu);
+            } else {
+                self.seed(host, level, pos, entity, menu, plan);
+            }
         }
         *self.open.lock().expect("open lock") = Some(Open { menu, level, pos });
     }
@@ -295,11 +378,6 @@ impl Hooks for TravelObserver {
             return;
         }
         let plan = plan();
-        if plan.scenario {
-            self.done.store(true, Ordering::Relaxed);
-            self.mark(if reopen() { "reopen" } else { "first open" });
-            return;
-        }
         let (menu, level, pos) = {
             let guard = self.open.lock().expect("open lock");
             let Some(open) = guard.as_ref() else {
@@ -315,6 +393,9 @@ impl Hooks for TravelObserver {
             "{} vanished at {pos:?}",
             plan.block
         );
+        if plan.scenario && !Self::pair_ready(host, level, pos) {
+            return;
+        }
         self.done.store(true, Ordering::Relaxed);
         self.mark(if reopen() { "reopen" } else { "first open" });
     }
@@ -324,16 +405,6 @@ impl Hooks for TravelObserver {
             return;
         }
         let plan = plan();
-        if plan.scenario {
-            if !self.done.load(Ordering::Relaxed) {
-                return;
-            }
-            let marker =
-                PathBuf::from(std::env::var_os("PA_RESULT").expect("the runner sets PA_RESULT"));
-            std::fs::write(marker.with_extension("client"), b"synced").expect("client marker");
-            self.client_synced.store(true, Ordering::Relaxed);
-            return;
-        }
         let Some(menu) = host
             .local_player()
             .and_then(|player| player.container_menu(host))
@@ -346,7 +417,7 @@ impl Hooks for TravelObserver {
         for slot in 0..plan.slots {
             let expected =
                 Self::expected_for_slot(plan, slot).map(|(id, count)| stack(&*host, id, count));
-            if menu.slot(host, slot).flatten() != expected {
+            if menu.slot(host, slot) != Some(expected) {
                 return;
             }
         }
