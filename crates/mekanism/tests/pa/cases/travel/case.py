@@ -80,7 +80,19 @@ def _place_pair(command):
 
 def _drive_travel_pair(command, prior_witness, reopen):
     witness = prior_witness if reopen else _place_pair(command)
-    x, y, z = witness["source"]
+    _open_source(command, witness["source"])
+    if reopen:
+        # Give both menu observers the restored, fully charged pair before entry.
+        command("wait", "20")
+        command("close")
+        _cross_pair(command, witness)
+        # A second read-only open checks both live capabilities and tracker words.
+        _open_source(command, witness["source"])
+    return witness
+
+
+def _open_source(command, source):
+    x, y, z = source
     # Approach from the south, outside the opening and clear of the top frame.
     command("command", f"/tp @s {x + 0.5} {y} {z + 2.5}")
     command("wait", "10")
@@ -89,7 +101,28 @@ def _drive_travel_pair(command, prior_witness, reopen):
     click = command("interact", x, y, z)["block"]
     if click["pos"] != [x, y, z] or click["block"] != TELEPORTER_BLOCK:
         raise AssertionError(f"missed source teleporter: {click}")
-    return witness
+
+
+def _cross_pair(command, witness):
+    # TileEntityTeleporter.hasFrame(NORTH, true) uses X instead of Y for the
+    # paired supports. Keep the floor and clear the two headroom blocks.
+    for a, b, c in (witness["source"], witness["dest"]):
+        for side in (-1, 1):
+            command("command", f"/fill {a+side} {b} {c-3} {a+side} {b} {c} {TELEPORTER_FRAME_BLOCK}")
+        command("command", f"/fill {a} {b+1} {c-2} {a} {b+1} {c-1} minecraft:air")
+    command("wait", "10")
+    x, y, z = witness["source"]
+    dx, dy, dz = witness["dest"]
+    entry = (x + 0.5, y, z - 1.5)
+    # MekanismTeleportEvent.Teleporter targets the bottom center of the first cell.
+    exit_pos = (dx + 0.5, dy, dz - 0.5)
+    command("command", f"/tp @s {entry[0]} {entry[1]} {entry[2]}")
+    for ticks in (10, TELEPORT_DELAY_TICKS + 1):
+        command("wait", str(ticks))
+        actual = tuple(command("state")["player"]["position"])
+        if actual != exit_pos:
+            raise AssertionError(f"travel from {entry}: expected {exit_pos}, got {actual}")
+    print(f"travel-pair-scenario: crossed {entry} -> {exit_pos}, stayed past cooldown", flush=True)
 
 
 def verify_teleporter_frequency_and_energy(entity, *, expected_frequency, expected_energy):

@@ -104,20 +104,48 @@ pub fn tick(
     state.should_render != was_rendering || state.status != previous_status
 }
 
+/// Sunrise's level walk visits the entity store, while player bodies live in
+/// the server roster. Use the same open-box intersection for entry and for
+/// retaining the destination's cooldown, including a player touching two cells.
+fn opening_entities(
+    host: &dyn ServerHost,
+    level: LevelRef,
+    min: [f64; 3],
+    max: [f64; 3],
+) -> Result<Vec<EntityRef>, mod_api::LevelReadError> {
+    let mut entities = Vec::new();
+    let _ = level.visit_entities_in(host, min, max, &mut |entity| {
+        entities.push(entity);
+        ControlFlow::Continue(())
+    })?;
+    let _ = level.visit_online_players(host, &mut |player| {
+        let Some(body) = player.body(host) else {
+            return ControlFlow::Continue(());
+        };
+        let entity = body.entity();
+        if let Some([low, high]) = entity.bounding_box(host)
+            && (0..3).all(|i| low[i] < max[i] && high[i] > min[i])
+            && !entities.contains(&entity)
+        {
+            entities.push(entity);
+        }
+        ControlFlow::Continue(())
+    })?;
+    Ok(entities)
+}
+
 /// `cleanTeleportCache`: keep only the entities that are still in the opening.
 fn clean_cache(host: &mut dyn ServerHost, level: LevelRef, state: &mut TeleporterState) {
     let Some([min, max]) = state.teleport_bounds else {
         return;
     };
-    let mut entities = Vec::new();
-    let mut visit = |entity: EntityRef| -> ControlFlow<()> {
-        entities.push(entity);
-        ControlFlow::Continue(())
+    let entities = match opening_entities(host, level, min, max) {
+        Ok(entities) => entities,
+        Err(error) => {
+            log::error!("reading teleporter cache bounds: {error:?}");
+            return;
+        }
     };
-    if let Err(error) = level.visit_entities_in(host, min, max, &mut visit) {
-        log::error!("reading teleporter cache bounds: {error:?}");
-        return;
-    }
     let mut ids = Vec::with_capacity(entities.len());
     for entity in entities {
         if let Some(uuid) = entity.uuid(host) {
@@ -176,15 +204,13 @@ fn can_teleport(
     let Some([min, max]) = state.teleport_bounds else {
         return TeleportPlan::none(TeleporterStatus::NoFrame);
     };
-    let mut candidates = Vec::new();
-    let mut collect = |entity: EntityRef| -> ControlFlow<()> {
-        candidates.push(entity);
-        ControlFlow::Continue(())
+    let candidates = match opening_entities(host, port.level, min, max) {
+        Ok(entities) => entities,
+        Err(error) => {
+            log::error!("reading teleporter candidates: {error:?}");
+            return TeleportPlan::none(TeleporterStatus::NoDestination);
+        }
     };
-    if let Err(error) = port.level.visit_entities_in(host, min, max, &mut collect) {
-        log::error!("reading teleporter candidates: {error:?}");
-        return TeleportPlan::none(TeleporterStatus::NoDestination);
-    }
     let mut entities = Vec::with_capacity(candidates.len());
     for entity in candidates {
         if can_teleport_entity(host, entity, same_dimension, target_level, state) {

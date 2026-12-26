@@ -6,8 +6,8 @@
 //! * Standalone `devrun` observer surface: observes production `mekanism:teleporter` and
 //!   `mekanism:quantum_entangloporter` menus across `first open` and `reopen`, seeds first-open
 //!   slots through valid resident transactions (never after reopening), guards against unbacked
-//!   menu slots on pinned `port-integration@8d3bb1e17ab` with a non-panicking `refused()` check,
-//!   and verifies client slot synchronization independently.
+//!   menu slots with a non-panicking `refused()` check, and verifies client slot synchronization.
+//!   The pair scenario also checks both energy stores after the player crosses on reopen.
 //! * Embedded `#[cfg(test)]` sandbox suite over production `mekanism-teleport`, `mekanism-security`,
 //!   `mekanism-capabilities`, `mekanism-inventory`, and `mekanism-test-host`:
 //!   - Two charged teleporters, valid 9-block frame, shared frequency + decoy frequency, save &
@@ -104,6 +104,7 @@ struct Open {
 pub struct TravelObserver {
     open: Mutex<Option<Open>>,
     seeded: AtomicBool,
+    restored_pair: AtomicBool,
     done: AtomicBool,
     client_synced: AtomicBool,
 }
@@ -256,7 +257,15 @@ impl TravelObserver {
         .expect("commit pair charge and source handler");
     }
 
-    fn pair_ready(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> bool {
+    fn pair_ready(
+        host: &mut dyn ServerHost,
+        level: LevelRef,
+        pos: [i32; 3],
+        crossed: bool,
+    ) -> bool {
+        // TileEntityTeleporter.calculateEnergyCost: one player, same dimension.
+        // Entry relative to the destination block is (-4.5, 0, -1.5).
+        let cost = 100 + (2.0 * (4.5_f64.powi(2) + 1.5_f64.powi(2)).sqrt()).round() as i32;
         for at in Self::pair(pos) {
             let state = level.block_state(host, at).expect("pair block");
             assert_eq!(state.block().id(host), Some("mekanism:teleporter"));
@@ -284,7 +293,12 @@ impl TravelObserver {
             let energy = level
                 .capability(host, &ENERGY, at, None)
                 .expect("resident energy");
-            assert_eq!(energy.amount(host), 1_000, "charge at {at:?}");
+            let expected = if crossed && at == pos {
+                1_000 - cost
+            } else {
+                1_000
+            };
+            assert_eq!(energy.amount(host), i64::from(expected), "charge at {at:?}");
             if at != pos {
                 assert!(
                     tile.item_slot(host, 0)
@@ -296,7 +310,7 @@ impl TravelObserver {
             // READY requires a real frame and a peer in the live frequency manager.
             let words = tile.data_slots(host).expect("teleporter trackers");
             // Opening can run after this tick's tracker update.
-            if words.get(6..) != Some([0, 1_000, 4].as_slice()) {
+            if words.get(6..) != Some([0, expected, 4].as_slice()) {
                 eprintln!("waiting for charged READY teleporter at {at:?}: {words:?}");
                 return false;
             }
@@ -393,8 +407,20 @@ impl Hooks for TravelObserver {
             "{} vanished at {pos:?}",
             plan.block
         );
-        if plan.scenario && !Self::pair_ready(host, level, pos) {
-            return;
+        if plan.scenario {
+            let crossed = self.restored_pair.load(Ordering::Relaxed);
+            if !Self::pair_ready(host, level, pos, crossed) {
+                return;
+            }
+            if reopen() && !crossed {
+                // Require a fresh source interaction after the driver observes arrival.
+                self.open.lock().expect("open lock").take();
+                self.restored_pair.store(true, Ordering::Relaxed);
+                return;
+            }
+            if crossed {
+                eprintln!("travel-pair-scenario: verified 891 J source, 1000 J destination");
+            }
         }
         self.done.store(true, Ordering::Relaxed);
         self.mark(if reopen() { "reopen" } else { "first open" });
