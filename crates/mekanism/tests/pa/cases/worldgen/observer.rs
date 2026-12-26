@@ -596,11 +596,11 @@ impl Hooks for Fixture {
         if !finished {
             return;
         }
+        assert!(
+            self.aborted.load(Ordering::Relaxed),
+            "final tick completed without the rollback probe"
+        );
         if plan.scenario {
-            assert!(
-                self.aborted.load(Ordering::Relaxed),
-                "missing final-tick rollback"
-            );
             self.check_retrogen(host, &open);
         }
         self.take(host, open.menu, plan);

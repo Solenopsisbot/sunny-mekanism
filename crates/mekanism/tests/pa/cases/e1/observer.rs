@@ -669,6 +669,10 @@ impl Hooks for Fixture {
             plan.block,
             handlers[1].amount_as_int()
         );
+        assert!(
+            self.aborted.load(Ordering::Relaxed),
+            "final tick completed without the rollback probe"
+        );
         self.take(host, open.menu, plan);
         self.check_rows(host, open.menu, plan, &value);
         self.done.store(true, Ordering::Relaxed);

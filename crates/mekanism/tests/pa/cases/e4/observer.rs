@@ -865,6 +865,10 @@ impl Hooks for Fixture {
         if !finished {
             return;
         }
+        assert!(
+            self.aborted.load(Ordering::Relaxed),
+            "final tick completed without the rollback probe"
+        );
         self.finish_canary(host, &openings, &plan);
         self.check_rows(host, &openings, &plan, &value);
         self.done.store(true, Ordering::Relaxed);
