@@ -24,17 +24,22 @@ Use the source workspace to run all four modules. `tools/package_smod.py` includ
 
 ## 2. Live Headless Verification (`PA` Suite)
 
-The repository includes an end-to-end headless Player Acceptance (`PA`) harness under [`crates/mekanism/tests/pa/`](../crates/mekanism/tests/pa/) with real single-player and two-client LAN orchestration (`sunrise-ctl`).
+Follow the [player acceptance instructions](../README.md#6-run-the-player-acceptance-suite) to build a runner and run the cases in fresh worlds. List cases with `python3 crates/mekanism/tests/pa/run.py --list`. The observer runs inside the game. Server and client markers, saved region data and a new process reopening the world establish different parts of the result. Multiplayer cases also check guest evidence.
 
-- **Historical coverage on the earlier patched integration** — **31 / 31** live headless Sunrise 26.3 PA cases across all **24** non-held PA families pass end-to-end, including:
-  - All 4 modules (`mekanism`, `mekanismgenerators`, `mekanismtools`, `mekanismadditions`)
-  - All 5/5 core multiblocks (Dynamic Tank, Induction Matrix, Thermoelectric Boiler, Thermal Evaporation Plant, SPS)
-  - All 3/3 generator multiblocks (Industrial Turbine, Fission Reactor, Fusion Reactor)
-  - All 3/3 real two-client LAN multiplayer cases (`multiplayer-*`)
-  - All 120/120 shipped menu screen factories (`104` core + `16` generators)
-- **Verification baseline disclosure**: The 31/31 live headless run executed against Sunrise's `port-integration` commit (`8d3bb1e17ab`) plus an ephemeral in-container 10-line `Holder::Menu` glue patch matching `#7712`/`#7771` (which was not committed to either repository). Once `#7712` and `#7771` merge to Sunrise `main`, the full suite and remaining sibling variants will be re-run against unpatched Sunrise `main`.
+The batch report records individual outcomes. Keep the input digest and logs together. The machine matrix covers one case per machine variant, so a passing variant does not imply every other scenario for the machine passed. Changing the runner, resources or game build requires a new evidence directory. Keep runs on a modified engine separate from the pinned build.
 
-On the `dba4067fc1b` integration, [fluid_contact](../crates/mekanism/tests/pa/cases/fluid_contact/) passed in a fresh headless world and again after reopening it. The observer reads server fluid form and amount through #7737. It measured player contacts with source and flowing deuterium, bioethanol and uranium oxide, checked dropped items and zombies in each source, and verified prediction on the client. The test also read the source blocks back from the 26.3 Anvil save. This case was outside the historical run.
+### Reproducing integration failures
+
+On the pinned integration, the following cases exercise two engine contracts that affect saved worlds and automation.
+
+| Cases | What to inspect |
+|---|---|
+| `additions-balloon-and-babies`, `additions-all-modules`, `robit` | The server can summon a code-declared mob without a template. The entity store must also select its mob codec when saving and reloading that type. Inspect the saved entity region before reopening. |
+| `e16-qio_importer`, `e16-qio_exporter`, `e3c-pump` | After a custom item provider declines a query, a menu with no storage or a closed face must not publish a fallback item handler. Verify the declared faces and the provider's refusal separately. |
+
+The [power](../crates/mekanism/tests/pa/cases/power/) and [transport](../crates/mekanism/tests/pa/cases/transport/) scenarios exercise the server level hook that advances transmitter networks. The [travel](../crates/mekanism/tests/pa/cases/travel/) pair scenario reopens both charged machines, sends a player through, checks the arrival position past the cooldown and measures both energy stores. Sunrise visits player bodies separately from the level entity store. Entry and cooldown checks must include both collections. The engine does not expose a combined traversal order. The teleporter visits stored entities before players. The chargepad visits players before Robits, which can affect who receives the last available energy when both stand on the same pad.
+
+The [portable QIO LAN scenario](../crates/mekanism/tests/pa/cases/multiplayer/) uses a guest to check an unlinked dashboard and a linked drive inventory. The server rechecks the held stack, access and frequency identity. Replacing the stack or removing the frequency retires the session. The complete opening snapshot must fit Sunrise’s 32 KiB menu payload including the target prefix. An oversized inventory refuses to open without discarding items.
 
 ---
 
@@ -46,7 +51,7 @@ On the `dba4067fc1b` integration, [fluid_contact](../crates/mekanism/tests/pa/ca
 | **B2** | Precise sunlight & world fluid properties | **Refuse** (missing positional sky) / **Wait** (fluid motion, fog, milk) | Positioned sky-light reads remain unavailable vs scalar approximation (Sunrise `#4749`); fluid motion, fog, and milk properties (`#1189`/`#1190`/`#1198`) remain held. |
 | **B3** | Random stream ownership | **Wait** (exact legacy unique seed) / **Refuse** (host-reentrant random transfer) | `QIOFrequency` / `RadiationManager` fixed-seed stand-in is explicitly documented; the QIO exporter samples large candidate sets with the live level RNG. Multi-slot ejection still lacks an independently seeded stream. |
 | **B4** | Entity, spawn & placement contracts | **Wait** (missing callbacks/declarations) / **Refuse** (unsupported sub-actions) | Robit `noSummon`/`WATER` malus/`minecraft:summoned_entity` trigger held; Additions 6 bare `PathfinderMob` babies lack parent AI overrides (`baby_skeleton` uses content template) and 7 structure modifiers stay withheld (`#1207`); `EntityBalloon` keeps `pick_item = None`; Tools `MobEquipmentHelper` spawn RNG (`#5933`) held. |
-| **B5** | Entity workstations, portable binding & recipe introspection | **Refuse** | `mekanism:crafting_robit` and `mekanism:repair_robit` remain absent and unregistered, and tab presses keep the active Robit menu; portable QIO Back/grid writes refuse safely while hand swap retires the viewer cleanly; special-recipe introspection (`#5946`) stays separate from ordinary `recipe_for`. |
+| **B5** | Entity workstations, portable binding & recipe introspection | **Refuse** | `mekanism:crafting_robit` and `mekanism:repair_robit` remain absent and unregistered, and tab presses keep the active Robit menu; portable QIO supports linked viewing and refuses Back and crafting-grid writes until the server can update a bound stack safely. Special-recipe introspection (`#5946`) stays separate from ordinary `recipe_for`. |
 | **B6** | Equipped damage & transform hooks | **Wait** (damage stage & modded shield listeners) / **Refuse** (unavailable gear actions) | MekaSuit armor-modifier debit stage, third-party shield preview listeners, general tool-ability query (`#982`), gliding veto (`#5757`), and powder-snow (`#1121`) remain held; unpaid transforms mutate nothing. |
 | **B7** | Datapack dispatch & holder sets | **Refuse** | Addon root-level fields on `mekanism:chemical` / `mekanism:robit_skin` fail schema validation with `UnknownField`; unresolvable partial removals on `supported_modules` refuse before replacing prior values; upgrade `TextComponent` loading waits on engine decoder outside mod tests. |
 | **B8** | Multiblock notifications, initial network tag & client retirement | **Refuse** / **Wait** | Casing tags use the sending level and client render state retires on chunk eviction. The single selected-neighbour notification remains unavailable. |

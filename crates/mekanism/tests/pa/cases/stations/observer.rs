@@ -5,7 +5,7 @@
 //!
 //! * Standalone `devrun` observer surface: observes production `mekanism:modification_station`,
 //!   `mekanism:security_desk`, `/mek givegear`, and `/mek build turbine-mini` across `first open`
-//!   and `reopen`, with a non-panicking `refused()` guard on pinned `port-integration@8d3bb1e17ab`,
+//!   and `reopen`, with a non-panicking `refused()` guard for unbacked menus,
 //!   transactional first-open seeding (never reseeding on reopen), and independent client checks.
 //! * Embedded `#[cfg(test)]` sandbox suite over shared `TestHost` + production `mekanism`,
 //!   `mekanism-generators-mod`, `mekanism-commands`, `mekanism-standalone`, `mekanism-security`,

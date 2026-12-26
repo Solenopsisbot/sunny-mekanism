@@ -6,8 +6,8 @@
 //! * Standalone `devrun` observer surface (`PA_CASE` selects `multiplayer-windows`,
 //!   `multiplayer-lifecycle`, or `multiplayer-portable-qio`): links the QIO and security crates
 //!   beside production `mekanism`, observes menu openings, lifecycle events, and client sync, and
-//!   includes a non-panicking `refused()` guard on pinned `port-integration@8d3bb1e17ab` where
-//!   `Holder::Menu` reads return `MissingHolder`.
+//!   rejects an unbacked menu before publishing evidence. The portable scenario exercises a
+//!   guest opening both unlinked and linked dashboards, losing access and reconnecting.
 //! * Embedded `#[cfg(test)]` suite over shared `TestHost` + production `mekanism`,
 //!   `mekanism-network`, `mekanism-qio`, `mekanism-menus`, `mekanism-security`, and
 //!   `mekanism-tile` across distinct player UUIDs, distinct `MenuOpening` `(window_id, generation)`

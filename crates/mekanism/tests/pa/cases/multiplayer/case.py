@@ -81,11 +81,10 @@ SHIPPED_MENUS = {
     },
 }
 
-# Explicit held boundaries preserved on pinned `port-integration@8d3bb1e17ab`
-# (`docs/briefs/next-2.md` §Blocked B5/B8/B9/B13 & `docs/gaps/port-p70.md`).
+# See the held boundary register in docs/boundaries.md.
 EXPLICIT_GAPS = {
     "B5": "Portable QIO Dashboard Back & mutable bound-hand crafting-grid writes refuse via PortableDashboardRefusal::MutableBoundHandUnsupported",
-    "B8": "Initial block_entity_update_tag level lookup and client-side chunk-eviction retirement remain pending upstream callbacks",
+    "B8": "Notifying one selected neighbour of a multiblock change still requires an engine callback",
     "B9": "Immutable named-level remote attachment read and lazy capability decline remain explicitly refused when unavailable",
 }
 
