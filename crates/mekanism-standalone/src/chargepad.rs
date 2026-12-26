@@ -33,8 +33,8 @@ use mekanism_capabilities::holder::single::{BasicSingleHolder, SingleContainerHo
 use mekanism_capabilities::proxy::{AutomatedEnergyHandler, ProxyEnergyHandler};
 use mekanism_config::MekanismConfig;
 use mod_api::{
-    Direction, ENTITY_ENERGY, ENTITY_ITEMS, EnergyHandler, EntityRef, Host, HostTransaction,
-    ItemPlace, LevelReadError, LevelRef, Overanswered, PlayerRef, ServerHost, SoundSource, Tag,
+    Direction, ENTITY_ENERGY, ENTITY_ITEMS, EnergyHandler, EntityRef, HostTransaction, ItemPlace,
+    LevelReadError, LevelRef, Overanswered, PlayerRef, ServerHost, SoundSource, Tag,
     TransactionContext, TransactionError,
 };
 
@@ -345,45 +345,48 @@ pub fn player_item_place(entity: EntityRef, player_uuid: u128, index: usize) -> 
     }
 }
 
-/// Collects every eligible entity whose bounding box intersects `charge_box(pos)` in level visit
-/// order (`TileEntityChargepad.java:63-64`).
+/// Collects every eligible entity whose bounding box intersects `charge_box(pos)`
+/// (`TileEntityChargepad.java:63-64`). Sunrise exposes no combined visit order, so visit
+/// players first and preserve level order within each group.
 pub fn collect_charge_targets(
     host: &dyn ServerHost,
     level: LevelRef,
     pos: [i32; 3],
 ) -> Result<Vec<ChargeTarget>, LevelReadError> {
     let [min_x, min_y, min_z, max_x, max_y, max_z] = charge_box(pos);
-    let players = host.players().server_players();
+    let min = [min_x, min_y, min_z];
+    let max = [max_x, max_y, max_z];
     let mut targets = Vec::new();
-    let _flow = level.visit_entities_in(
-        host as &dyn Host,
-        [min_x, min_y, min_z],
-        [max_x, max_y, max_z],
-        &mut |entity| {
-            if entity.is_alive(host as &dyn Host) == Some(false) {
-                return ControlFlow::Continue(());
-            }
-            if let Some(player) = players
-                .iter()
-                .copied()
-                .find(|p| p.body(host).map(mod_api::PlayerBodyRef::entity) == Some(entity))
-            {
-                let spectator = player.is_spectator(host as &dyn Host).unwrap_or(false);
-                if can_charge(PadEntity::Player, spectator) {
-                    targets.push(ChargeTarget::Player { entity, player });
-                }
-                return ControlFlow::Continue(());
-            }
-            let is_robit = entity
-                .kind(host as &dyn Host)
-                .and_then(|kind| kind.id(host as &dyn Host))
-                .is_some_and(|name| name.as_str() == ROBIT_ENTITY_ID);
-            if is_robit && can_charge(PadEntity::Robit, false) {
-                targets.push(ChargeTarget::Robit { entity });
-            }
-            ControlFlow::Continue(())
-        },
-    )?;
+    // The spatial entity query excludes player bodies.
+    let _ = level.visit_online_players(host, &mut |player| {
+        let Some(body) = player.body(host) else {
+            return ControlFlow::Continue(());
+        };
+        let entity = body.entity();
+        if let Some([low, high]) = entity.bounding_box(host)
+            && (0..3).all(|axis| low[axis] < max[axis] && high[axis] > min[axis])
+            && entity.is_alive(host) != Some(false)
+            && can_charge(
+                PadEntity::Player,
+                player.is_spectator(host).unwrap_or(false),
+            )
+        {
+            targets.push(ChargeTarget::Player { entity, player });
+        }
+        ControlFlow::Continue(())
+    })?;
+    let _ = level.visit_entities_in(host, min, max, &mut |entity| {
+        if entity.is_alive(host) != Some(false)
+            && entity
+                .kind(host)
+                .and_then(|kind| kind.id(host))
+                .is_some_and(|name| name.as_str() == ROBIT_ENTITY_ID)
+            && can_charge(PadEntity::Robit, false)
+        {
+            targets.push(ChargeTarget::Robit { entity });
+        }
+        ControlFlow::Continue(())
+    })?;
     Ok(targets)
 }
 
@@ -541,16 +544,16 @@ mod tests {
     use mod_api::testing::{FakeHost, FakeJournal};
     use mod_api::{
         Backend, BackendMut, BackendMutRef, BackendRef, Component, EntityTypeKey, GameMode, Hooks,
-        ITEM_ENERGY, Identifier, ItemStack, LevelRef, ModEntry, Registrar, RegistrationContext,
-        TransactionScopeError, testing,
+        Host, ITEM_ENERGY, Identifier, ItemStack, LevelRef, ModEntry, Registrar,
+        RegistrationContext, TransactionScopeError, testing,
     };
 
-    /// Minimal `ServerHost` wrapper over `FakeHost` that adds `level_visit_entities_in` while
-    /// delegating every other host area (players, inventories, items, transactions, sounds) to
-    /// `FakeHost` and exercising Sunrise's real `ENTITY_ITEMS` / `ENTITY_ENERGY` / `ITEM_ENERGY`
-    /// capability dispatch.
+    /// Keep player bodies separate from the spatial query, as Sunrise does, while
+    /// exercising real inventory and energy capability dispatch through FakeHost.
     struct PadTestHost {
         fake: FakeHost,
+        online_players: Vec<PlayerRef>,
+        player_boxes: HashMap<EntityRef, [[f64; 3]; 2]>,
         positions: HashMap<EntityRef, [f64; 3]>,
     }
 
@@ -558,6 +561,8 @@ mod tests {
         fn new() -> Self {
             Self {
                 fake: FakeHost::new(),
+                online_players: Vec::new(),
+                player_boxes: HashMap::new(),
                 positions: HashMap::new(),
             }
         }
@@ -580,6 +585,7 @@ mod tests {
             entities,
             entity_identity,
             entity_lifetime,
+            entity_physics,
             items,
             keys,
             level_entities,
@@ -643,6 +649,11 @@ mod tests {
         }
         fn messages(&self) -> &dyn mod_api::Messages {
             self.fake.messages()
+        }
+    }
+    impl mod_api::prelude::EntityPhysicsBackend for PadTestHost {
+        fn entity_bounding_box(&self, entity: EntityRef) -> Option<[[f64; 3]; 2]> {
+            self.player_boxes.get(&entity).copied()
         }
     }
     impl mod_api::prelude::EntityLifetimeBackend for PadTestHost {
@@ -750,6 +761,16 @@ mod tests {
         }
     }
     impl LevelEntitiesBackend for PadTestHost {
+        fn level_visit_online_players(
+            &self,
+            level: LevelRef,
+            visit: &mut dyn FnMut(PlayerRef) -> ControlFlow<()>,
+        ) -> Result<ControlFlow<()>, LevelReadError> {
+            if level != self.fake.level.level() {
+                return Err(LevelReadError::Stale);
+            }
+            Ok(self.online_players.iter().copied().try_for_each(visit))
+        }
         fn level_visit_entities_in(
             &self,
             level: LevelRef,
@@ -1172,28 +1193,22 @@ mod tests {
             player
                 .slots
                 .insert(102, ItemStack::new(tablet_key, 1).unwrap());
-            let player_entity = host
-                .fake
-                .player(player_uuid)
-                .unwrap()
-                .body(&host.fake)
-                .unwrap()
-                .entity();
-            host.positions.insert(player_entity, [4.5, 64.2, 8.5]);
+            let player_ref = host.fake.player(player_uuid).unwrap();
+            let player_entity = player_ref.body(&host.fake).unwrap().entity();
+            host.online_players.push(player_ref);
+            host.player_boxes
+                .insert(player_entity, [[4.9, 64.2, 8.2], [5.5, 66.0, 8.8]]);
 
             // Spectator player on the pad: must be skipped.
             let spec_uuid = 0xBB_u128;
             let spec = host.fake.players.join(spec_uuid, 11, level);
             spec.set_game_mode(GameMode::Spectator);
             spec.slots.insert(0, ItemStack::new(tablet_key, 1).unwrap());
-            let spec_entity = host
-                .fake
-                .player(spec_uuid)
-                .unwrap()
-                .body(&host.fake)
-                .unwrap()
-                .entity();
-            host.positions.insert(spec_entity, [4.5, 64.1, 8.5]);
+            let spec_ref = host.fake.player(spec_uuid).unwrap();
+            let spec_entity = spec_ref.body(&host.fake).unwrap().entity();
+            host.online_players.push(spec_ref);
+            host.player_boxes
+                .insert(spec_entity, [[4.2, 64.1, 8.2], [4.8, 65.9, 8.8]]);
 
             // Standing Robit on the pad: charged through ENTITY_ENERGY.
             host.fake.level.entity(20, ROBIT_ENTITY_ID);
@@ -1220,6 +1235,18 @@ mod tests {
                 .lock()
                 .unwrap()
                 .insert(22, Arc::clone(&high_energy));
+
+            // The player's centre is outside the pad but their body overlaps its edge.
+            assert_eq!(
+                collect_charge_targets(&host, level, pos).unwrap(),
+                [
+                    ChargeTarget::Player {
+                        entity: player_entity,
+                        player: player_ref
+                    },
+                    ChargeTarget::Robit { entity: robit },
+                ]
+            );
 
             let container = create_energy_container().expect("container");
             container.set_energy(1_500, None).expect("seed energy");
@@ -1255,6 +1282,22 @@ mod tests {
                 "entity above y + 0.4 is outside the charge box"
             );
             assert_eq!(container.amount_as_long(), 0);
+
+            // Move the player until the boxes only touch. Only the Robit may draw power.
+            host.player_boxes
+                .insert(player_entity, [[5.0, 64.2, 8.2], [5.6, 66.0, 8.8]]);
+            container.set_energy(1_500, None).unwrap();
+            assert!(tick_chargepad(&mut host, level, pos, &container).unwrap());
+            let p = host.fake.players.get(player_uuid).unwrap();
+            assert_eq!(p.slots[&2].get(&TestEnergyComp), Some(1_024));
+            assert_eq!(p.slots[&102].get(&TestEnergyComp), None);
+            assert_eq!(
+                host.fake.players.get(spec_uuid).unwrap().slots[&0].get(&TestEnergyComp),
+                None
+            );
+            assert_eq!(robit_energy.amount_as_long(), 1_500);
+            assert_eq!(high_energy.amount_as_long(), 0);
+            assert_eq!(container.amount_as_long(), 476);
         });
     }
 
