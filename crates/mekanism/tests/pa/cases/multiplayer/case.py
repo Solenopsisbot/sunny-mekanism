@@ -182,6 +182,40 @@ def _use_portable_dashboard_and_swap(guest, stand, reopen):
     guest("select", str(other_slot))
     guest("wait-for", "screen", "playing", "--timeout", "30")
     _check_dashboard(guest, selected, other_slot)
+    _use_linked_dashboard(guest, selected, reopen)
+
+
+def _use_linked_dashboard(guest, original, reopen):
+    # The server gives this same player a separate linked stack after the unlinked close.
+    slot = 9 if reopen else 8
+    for _ in range(100):
+        linked = guest("inventory")["hotbar"][slot - 1]
+        if (linked and linked["item"] == "mekanism:portable_qio_dashboard"
+                and '"mekanism:qio_frequency"' in linked.get("components", "")):
+            break
+        guest("wait", "2")
+    else:
+        raise AssertionError(f"linked dashboard never arrived: {linked}")
+    guest("select", str(slot))
+    guest("wait", "5")
+    guest("use-item")
+    # Only the guest's live ClientView can authorize the server to invalidate this opening.
+    signal = guest.marker.with_name("linked-reopen" if reopen else "linked-first")
+    for _ in range(100):
+        if signal.is_file() and signal.read_text() == "PAStorage":
+            break
+        guest("wait", "2")
+    else:
+        raise AssertionError("guest never received the linked drive inventory")
+    guest("wait-for", "screen", "playing", "--timeout", "30")
+    guest("wait", "5")
+    _check_dashboard(guest, original, slot)
+    held = guest("inventory")["hotbar"][slot - 1]
+    if reopen:
+        if held != linked:
+            raise AssertionError(f"frequency removal modified dashboard: {linked} -> {held}")
+    elif not held or held["item"] != "minecraft:stone" or held["count"] != 7:
+        raise AssertionError(f"linked close overwrote replacement: {held}")
 
 
 def drive_multiplayer_windows(command, prior_witness, reopen, *, guests=None):

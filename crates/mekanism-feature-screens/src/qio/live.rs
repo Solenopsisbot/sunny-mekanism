@@ -484,7 +484,7 @@ static CRAFTING: Mutex<Option<(MenuRef, std::sync::Weak<Slots>)>> = Mutex::new(N
 type PendingBulk = (
     MenuOpening,
     std::sync::Weak<Mutex<ClientView>>,
-    mekanism_network::qio::BulkQioData,
+    Option<mekanism_network::to_client::qio::PortableSnapshot>,
 );
 static PORTABLE_BULK: Mutex<Option<PendingBulk>> = Mutex::new(None);
 

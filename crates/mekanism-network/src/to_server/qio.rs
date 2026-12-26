@@ -301,6 +301,19 @@ pub struct ViewerOpening {
     pub inventory: ViewerInventory,
 }
 
+fn selected_window(
+    host: &dyn Host,
+    menu: MenuRef,
+    player: PlayerRef,
+) -> Result<Option<SelectedWindowData>, String> {
+    let attachments =
+        mekanism_menus::live::menu_attachments().ok_or("missing menu registration")?;
+    Ok(attachments
+        .get(host, menu)
+        .map_err(|e| format!("{e:?}"))?
+        .and_then(|opening| opening.selected().of(player.uuid())))
+}
+
 impl ViewerOpening {
     pub fn valid(&self, host: &dyn ServerHost, player: PlayerRef) -> bool {
         if self.entity.position(host).is_none()
@@ -328,12 +341,7 @@ impl ViewerOpening {
         menu: MenuRef,
         player: PlayerRef,
     ) -> Result<Option<SelectedWindowData>, String> {
-        let attachments =
-            mekanism_menus::live::menu_attachments().ok_or("missing menu registration")?;
-        Ok(attachments
-            .get(host, menu)
-            .map_err(|e| format!("{e:?}"))?
-            .and_then(|opening| opening.selected().of(player.uuid())))
+        selected_window(host, menu, player)
     }
 
     pub fn refresh(&self, host: &mut dyn ServerHost, index: usize) -> Result<(), String> {
@@ -352,7 +360,23 @@ impl ViewerOpening {
     }
 }
 
-type ViewerKey = mod_api::AttachmentKey<Option<Arc<ViewerOpening>>>;
+/// Portable viewers authorize storage operations only. They can never satisfy
+/// current(), which grants access to the tile's writable crafting windows.
+pub trait PortableAccess: Send + Sync {
+    fn authorized_store(
+        &self,
+        host: &mut dyn ServerHost,
+        player: PlayerRef,
+    ) -> Option<Arc<QioStore>>;
+}
+
+#[derive(Clone)]
+enum Binding {
+    Tile(Arc<ViewerOpening>),
+    Portable(Arc<dyn PortableAccess>),
+}
+
+type ViewerKey = mod_api::AttachmentKey<Option<Binding>>;
 static VIEWER_KEY: Mutex<Option<ViewerKey>> = Mutex::new(None);
 
 pub fn register_viewer(registrar: &mut dyn mod_api::Registrar) -> Result<(), String> {
@@ -369,6 +393,18 @@ pub fn bind(
     menu: MenuRef,
     value: Arc<ViewerOpening>,
 ) -> Result<(), String> {
+    bind_view(host, menu, Binding::Tile(value))
+}
+
+pub fn bind_portable(
+    host: &mut dyn ServerHost,
+    menu: MenuRef,
+    value: Arc<dyn PortableAccess>,
+) -> Result<(), String> {
+    bind_view(host, menu, Binding::Portable(value))
+}
+
+fn bind_view(host: &mut dyn ServerHost, menu: MenuRef, value: Binding) -> Result<(), String> {
     let key = VIEWER_KEY
         .lock()
         .unwrap()
@@ -378,10 +414,10 @@ pub fn bind(
         .map_err(|e| format!("{e:?}"))
 }
 
-pub fn current(
+fn binding(
     host: &mut dyn ServerHost,
     player: PlayerRef,
-) -> Result<Option<(MenuRef, Arc<ViewerOpening>)>, String> {
+) -> Result<Option<(MenuRef, Binding)>, String> {
     let Some(menu) = player.container_menu(host) else {
         return Ok(None);
     };
@@ -396,18 +432,45 @@ pub fn current(
     let value = key
         .read(host, menu.holder(), |value| value.cloned().flatten())
         .map_err(|e| format!("{e:?}"))?;
-    Ok(value
-        .filter(|opening| {
-            opening.valid(host, player)
-                && opening.entity.position(host).is_some_and(|[x, y, z]| {
-                    crate::utils::accessible_block_entity(
-                        host,
-                        player,
-                        mod_api::BlockPos::new(x, y, z),
-                    ) == Some(opening.entity)
-                })
-        })
-        .map(|value| (menu, value)))
+    Ok(value.map(|value| (menu, value)))
+}
+
+pub fn current(
+    host: &mut dyn ServerHost,
+    player: PlayerRef,
+) -> Result<Option<(MenuRef, Arc<ViewerOpening>)>, String> {
+    let Some((menu, Binding::Tile(view))) = binding(host, player)? else {
+        return Ok(None);
+    };
+    Ok(valid_tile(host, player, view).map(|view| (menu, view)))
+}
+
+fn valid_tile(
+    host: &mut dyn ServerHost,
+    player: PlayerRef,
+    view: Arc<ViewerOpening>,
+) -> Option<Arc<ViewerOpening>> {
+    Some(view).filter(|opening| {
+        opening.valid(host, player)
+            && opening.entity.position(host).is_some_and(|[x, y, z]| {
+                crate::utils::accessible_block_entity(host, player, mod_api::BlockPos::new(x, y, z))
+                    == Some(opening.entity)
+            })
+    })
+}
+
+fn storage(
+    host: &mut dyn ServerHost,
+    player: PlayerRef,
+) -> Result<Option<(MenuRef, Arc<QioStore>)>, String> {
+    let Some((menu, view)) = binding(host, player)? else {
+        return Ok(None);
+    };
+    let store = match view {
+        Binding::Tile(view) => valid_tile(host, player, view).and_then(|view| view.store.clone()),
+        Binding::Portable(view) => view.authorized_store(host, player),
+    };
+    Ok(store.map(|store| (menu, store)))
 }
 
 fn handle_qio_clear(
@@ -497,10 +560,8 @@ fn handle_qio_fill(
 fn handle_qio_place(context: &mut dyn IPayloadContext, value: QioSlotPlace) -> Result<(), String> {
     let player = context.player().map_err(|e| format!("{e:?}"))?;
     let host = context.server_host().map_err(|e| format!("{e:?}"))?;
-    if let Some((menu, opening)) = current(host, player)?
-        && let Some(store) = &opening.store
-    {
-        place_from(host, store, &menu.cursor(), value.count);
+    if let Some((menu, store)) = storage(host, player)? {
+        place_from(host, &store, &menu.cursor(), value.count);
     }
     Ok(())
 }
@@ -508,10 +569,8 @@ fn handle_qio_place(context: &mut dyn IPayloadContext, value: QioSlotPlace) -> R
 fn handle_qio_take(context: &mut dyn IPayloadContext, value: QioSlotTake) -> Result<(), String> {
     let player = context.player().map_err(|e| format!("{e:?}"))?;
     let host = context.server_host().map_err(|e| format!("{e:?}"))?;
-    if let Some((menu, opening)) = current(host, player)?
-        && let Some(store) = &opening.store
-    {
-        take_into(host, store, &menu.cursor(), value.type_uuid, value.count);
+    if let Some((menu, store)) = storage(host, player)? {
+        take_into(host, &store, &menu.cursor(), value.type_uuid, value.count);
     }
     Ok(())
 }
@@ -522,18 +581,18 @@ fn handle_qio_shift_take(
 ) -> Result<(), String> {
     let player = context.player().map_err(|e| format!("{e:?}"))?;
     let host = context.server_host().map_err(|e| format!("{e:?}"))?;
-    if let Some((menu, opening)) = current(host, player)? {
-        let selected = opening.selected(host, menu, player)?;
-        opening
-            .viewer
-            .shift_take(
-                host,
-                &opening.inventory,
-                &opening.inventory.slots,
-                selected.as_ref(),
-                value.type_uuid,
-            )
-            .map_err(|e| e.to_string())?;
+    if let Some((menu, store)) = storage(host, player)? {
+        let inventory = ViewerInventory::new(host, menu).ok_or("missing player slots")?;
+        let selected = selected_window(host, menu, player)?;
+        QioItemViewer::shift_take_from(
+            &store,
+            host,
+            &inventory,
+            &inventory.slots,
+            selected.as_ref(),
+            value.type_uuid,
+        )
+        .map_err(|e| e.to_string())?;
     }
     Ok(())
 }

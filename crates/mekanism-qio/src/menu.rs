@@ -224,6 +224,18 @@ impl QioItemViewer {
         let Some(store) = self.store() else {
             return Ok(());
         };
+        Self::shift_take_from(&store, host, inventory, player_slots, window, uuid)
+    }
+
+    /// Transfers directly into player slots without requiring a writable crafting grid.
+    pub fn shift_take_from(
+        store: &Arc<QioStore>,
+        host: &mut dyn ServerHost,
+        inventory: &dyn PlayerInventory,
+        player_slots: &[MenuSlot],
+        window: Option<&SelectedWindowData>,
+        uuid: u128,
+    ) -> Result<(), TransferError> {
         let Some(item_type) = store.lookup().resolved_type_by_uuid(uuid) else {
             return Ok(());
         };

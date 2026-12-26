@@ -367,6 +367,7 @@ class MultiplayerCases(unittest.TestCase):
                 target_by_role = {}
                 selected_slot = {"guest:GuestB": 1}
                 dashboard_claimed = set()
+                linked_used = set()
                 processes = []
                 by_socket = {}
                 timeline = []
@@ -523,6 +524,11 @@ class MultiplayerCases(unittest.TestCase):
                             selected_slot[proc.role] = int(words[1])
                         return ok({"ok": True, "selected": selected_slot[proc.role]})
                     if verb == "use-item":
+                        if selected_slot[proc.role] == 8 + proc.session:
+                            linked_used.add(proc.session)
+                            signal = "linked-reopen" if proc.session else "linked-first"
+                            Path(proc.env["PA_RESULT"]).with_name(signal).write_text("PAStorage")
+                            return ok({"ok": True})
                         if proc.role not in dashboard_claimed:
                             dashboard_claimed.add(proc.role)
                             return ok({"ok": True})
@@ -532,8 +538,12 @@ class MultiplayerCases(unittest.TestCase):
                         return ok({"ok": True})
                     if verb == "inventory":
                         components = '{"mekanism:owner":[I;1,2,3,4]}' if proc.role in dashboard_claimed else "{}"
-                        return ok({"selected": selected_slot[proc.role], "carried": None,
-                                   "hotbar": [{"item": "mekanism:portable_qio_dashboard", "count": 1, "components": components}]})
+                        dashboard = {"item": "mekanism:portable_qio_dashboard", "count": 1, "components": components}
+                        hotbar = [dashboard] + [None] * 8
+                        hotbar[7 + proc.session] = dict(dashboard, components='{"mekanism:qio_frequency":{}}')
+                        if 0 in linked_used:
+                            hotbar[7] = {"item": "minecraft:stone", "count": 7}
+                        return ok({"selected": selected_slot[proc.role], "carried": None, "hotbar": hotbar})
                     if verb in ("look", "goto", "close"):
                         return ok({"ok": True})
                     if verb == "wait":
@@ -609,9 +619,10 @@ class MultiplayerCases(unittest.TestCase):
                         s0_host,
                     )
                     self.assertIn(("select", "mekanism:portable_qio_dashboard"), s0_guest)
-                    self.assertEqual(s0_guest.count(("use-item",)), 2)
+                    self.assertEqual(s0_guest.count(("use-item",)), 3)
                     s1_guest = [w for s, r, w in timeline if s == 1 and r == "guest:GuestB"]
-                    self.assertEqual(s1_guest.count(("use-item",)), 1)
+                    self.assertEqual(s1_guest.count(("use-item",)), 2)
+                    self.assertEqual(linked_used, {0, 1})
                     self.assertIn(("select", "2"), s1_guest)
                     self.assertIn(("select", "2"), s0_guest)
 

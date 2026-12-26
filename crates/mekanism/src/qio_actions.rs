@@ -20,9 +20,11 @@ use mekanism_items::item::frequency::{
 };
 use mekanism_menus::container_type::ids::PORTABLE_QIO_DASHBOARD;
 use mekanism_menus::selected_window::{SelectedWindowData, WindowType};
+use mekanism_network::to_client::qio::PortableSnapshot;
 use mekanism_network::to_client::qio::send_kill_item_viewer;
 use mekanism_network::to_server::button::{ButtonOpenError, ClickedItemButton};
 use mekanism_network::to_server::misc::{MenuWindows, select_window};
+use mekanism_network::to_server::qio::PortableAccess;
 use mekanism_network::to_server::qio::ViewerOpening;
 use mekanism_qio::crafting::{CraftingInput, CraftingRecipes};
 use mekanism_qio::crafting::{
@@ -31,7 +33,9 @@ use mekanism_qio::crafting::{
 use mekanism_qio::frequency::QioStore;
 use mekanism_qio::menu::QioItemViewer;
 use mekanism_qio::transfer::SingularItemTypeSource;
+use mekanism_security::frequency::{FrequencyManager, manager::with_manager};
 use mekanism_security::security::{ItemSecurityUtils, SecurityUtils, protection_allowed};
+use mekanism_security::{Frequency, FrequencyIdentity, FrequencyType};
 use mekanism_util::item_access::player_hand_access;
 use mod_api::{Hand, Host, Identifier, ItemPlace, ItemStack, MenuRef, PlayerRef, ServerHost};
 use mod_api::{
@@ -73,6 +77,73 @@ pub(crate) fn register_portable_dashboard(registrar: &mut dyn mod_api::Registrar
 #[derive(Clone, Copy)]
 struct PortableUse;
 
+pub(crate) struct LinkedDashboard {
+    guard: PortableHandGuard,
+    pub(crate) identity: FrequencyIdentity,
+    pub(crate) store: Arc<QioStore>,
+}
+
+fn resolve_store(
+    manager: &mut FrequencyManager,
+    host: &dyn ServerHost,
+    player: u128,
+    identity: &FrequencyIdentity,
+) -> Option<Arc<QioStore>> {
+    use mekanism_api::security::SecurityMode;
+    use mekanism_security::frequency::identity::from_security_mode_name;
+    let mode = from_security_mode_name(identity.security_mode());
+    if mode != SecurityMode::Public
+        && identity.owner_uuid() != Some(player)
+        && !manager.is_trusted(mode, identity.owner_uuid(), player)
+    {
+        return None;
+    }
+    let frequency = manager.frequency::<mekanism_qio::frequency::QioFrequency>(
+        host,
+        FrequencyType::Qio,
+        identity,
+        Some(player),
+    )?;
+    // A lookup by name alone can return a different owner's network.
+    (frequency.base().identity().as_ref() == Some(identity) && !frequency.store().removed())
+        .then(|| frequency.store().clone())
+}
+
+impl PortableAccess for LinkedDashboard {
+    fn authorized_store(
+        &self,
+        host: &mut dyn ServerHost,
+        player: PlayerRef,
+    ) -> Option<Arc<QioStore>> {
+        if self.guard.player != player || player.is_spectator(host) != Some(false) {
+            return None;
+        }
+        self.guard.validate(host).ok()?;
+        let live =
+            with_manager(|manager| resolve_store(manager, host, player.uuid(), &self.identity))??;
+        Arc::ptr_eq(&live, &self.store).then_some(live)
+    }
+}
+
+fn portable_snapshot(store: &QioStore, name: String, hand: Hand) -> Option<Vec<u8>> {
+    let snapshot = PortableSnapshot {
+        name,
+        items: crate::server::viewer_items(store, store.stored_uuid_counts())?,
+        count_capacity: store.total_count_capacity(),
+        type_capacity: store.total_type_capacity(),
+    };
+    let mut out = mod_api::wire::Writer::new();
+    // ModMenuOpen::extra shares its 32 KiB with the target prefix. Refuse
+    // before replacing the active window if the complete inventory won't fit.
+    let prefix = mekanism_menus::container_type::ContainerTarget::Item { hand }.to_bytes();
+    out.limit(32 * 1024 - prefix.len());
+    out.put(&Some(snapshot));
+    if out.error().is_some() {
+        return None;
+    }
+    Some(out.into_bytes())
+}
+
 #[mod_api::sunrise_part]
 impl ItemPart for PortableUse {
     fn use_item(
@@ -100,6 +171,7 @@ impl ItemPart for PortableUse {
             return Some(result);
         }
         let hand = event.hand;
+        let mut linked = None;
         let opened = open_held_item_window(
             host,
             player,
@@ -107,16 +179,36 @@ impl ItemPart for PortableUse {
             HeldItemWindow::Back,
             |host, _, place| {
                 let resource = place.resource(host)?;
-                // Never represent a linked frequency with an empty inventory.
-                if resource
+                let bulk_data = if resource
                     .value(host, &mod_api::ComponentId::new("mekanism:qio_frequency")?)
                     .is_some()
                 {
-                    return None;
-                }
+                    let guard = PortableHandGuard::capture(host, player, hand).ok()?;
+                    let identity = guard
+                        .opening_stack
+                        .get(&descriptors::QIO_FREQUENCY)?
+                        .identity?;
+                    let FrequencyIdentity::Named { ref name, .. } = identity else {
+                        return None;
+                    };
+                    if player.is_spectator(host) != Some(false) {
+                        return None;
+                    }
+                    let store = with_manager(|manager| {
+                        resolve_store(manager, host, player.uuid(), &identity)
+                    })??;
+                    let bytes = portable_snapshot(&store, name.clone(), hand)?;
+                    linked = Some(Arc::new(LinkedDashboard {
+                        guard,
+                        identity,
+                        store,
+                    }));
+                    bytes
+                } else {
+                    vec![u8::from(false)]
+                };
                 Some(PortableDashboardView {
-                    // BulkQIOData.encodeToPacket writes false for an unlinked item.
-                    bulk_data: vec![u8::from(false)],
+                    bulk_data,
                     results: std::array::from_fn(|window| MenuSlotPlace::HeldItem {
                         hand,
                         slot: PORTABLE_DASHBOARD_TOTAL_SLOTS + window,
@@ -125,7 +217,15 @@ impl ItemPart for PortableUse {
             },
         );
         Some(match opened {
-            Ok(Some(_)) => InteractionResult::SuccessServer,
+            Ok(Some(menu)) => {
+                if let Some(view) = linked
+                    && !crate::server::install_portable(host, player, menu, view)
+                {
+                    menu.close_container(host);
+                    return Some(InteractionResult::Fail);
+                }
+                InteractionResult::SuccessServer
+            }
             Ok(None) => InteractionResult::Fail,
             Err(error) => {
                 log::warn!("portable dashboard open refused: {error:?}");
@@ -701,6 +801,158 @@ mod tests {
 
     static MENU_LOCK: Mutex<()> = Mutex::new(());
 
+    fn add_test_drive(
+        host: &mut mekanism_test_host::TestHost,
+        store: &Arc<QioStore>,
+        stone_res: &ItemResource,
+    ) {
+        let level = host.fake.level.level();
+        let drive_res = drive_stack_with(
+            stone_res,
+            DriveContents::EMPTY,
+            DriveMetadata {
+                count: 0,
+                types: 0,
+                capacity: DriveCapacity {
+                    count: 1_000,
+                    types: 16,
+                },
+            },
+        )
+        .unwrap();
+        let drive_slot = QioDriveSlot::new(0, 0, 0);
+        drive_slot
+            .slot()
+            .set_contents(LargeResourceStack::of(drive_res.clone(), 1).unwrap(), None)
+            .unwrap();
+        host.fake.level.block_entity([1, 64, 0]);
+        let drive_entity = host.block_entity(level, [1, 64, 0]).unwrap();
+        store
+            .add_drive(
+                host,
+                QioDriveKey::new(drive_entity, 0),
+                drive_slot,
+                &drive_res,
+            )
+            .unwrap();
+    }
+
+    #[test]
+    fn linked_snapshot_preserves_item_forms_and_later_updates_win() {
+        let _lock = MENU_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut host = mekanism_test_host::TestHost::default();
+        let id = Identifier::parse("minecraft:stone").unwrap();
+        host.fake.registries.resolve_items([id.clone()]).unwrap();
+        let stone = ItemStack::of(host.fake.item_key(&id).unwrap());
+        let store = QioStore::new(Arc::new(QioGlobalItemLookup::new()));
+        add_test_drive(&mut host, &store, &ItemResource::of(&stone));
+        let mut marked = stone.clone();
+        marked.set_damage(7);
+        host.transaction(|host, tx| {
+            assert_eq!(
+                store
+                    .add_item(host, tx, &ItemResource::of(&marked), 13)
+                    .unwrap(),
+                13
+            );
+            assert_eq!(
+                store
+                    .add_item(host, tx, &ItemResource::of(&stone), 4)
+                    .unwrap(),
+                4
+            );
+            Ok::<_, ()>(())
+        })
+        .unwrap();
+        let bytes = portable_snapshot(&store, "Workshop".into(), Hand::Off).unwrap();
+        let mut client = mekanism_network::to_client::qio::ClientView::default();
+        client
+            .initialize_bulk(&host, mod_api::wire::Reader::decode(&bytes).unwrap())
+            .unwrap();
+        assert_eq!(client.frequency_name.as_deref(), Some("Workshop"));
+        assert_eq!((client.count_capacity, client.type_capacity), (1000, 16));
+        assert_eq!(client.rows.len(), 2);
+        assert!(
+            client
+                .rows
+                .iter()
+                .any(|row| row.stack == marked && row.count == 13)
+        );
+        assert!(
+            client
+                .rows
+                .iter()
+                .any(|row| row.stack == stone && row.count == 4)
+        );
+        client.apply(true, Some("Workshop".into()), vec![], 1000, 16);
+        client
+            .initialize_bulk(&host, mod_api::wire::Reader::decode(&bytes).unwrap())
+            .unwrap();
+        assert!(client.rows.is_empty());
+        assert!(portable_snapshot(&store, "x".repeat(32768), Hand::Main).is_none());
+    }
+
+    #[test]
+    fn linked_lookup_rechecks_trust_and_never_substitutes_a_namesake() {
+        use mekanism_api::security::SecurityMode;
+        use mekanism_security::SecurityFrequency;
+        let host = mekanism_test_host::TestHost::default();
+        let mut manager = FrequencyManager::new(None, &host);
+        assert!(manager.ensure::<QioFrequency>(FrequencyType::Qio, &host));
+        let mut security = SecurityFrequency::new(2, SecurityMode::Trusted);
+        security.add_trusted(1, "viewer");
+        manager
+            .lookup_for_frequency::<SecurityFrequency>(
+                &host,
+                FrequencyType::Security,
+                SecurityMode::Public,
+                None,
+            )
+            .unwrap()
+            .add_frequency(security);
+        for mode in [
+            SecurityMode::Public,
+            SecurityMode::Private,
+            SecurityMode::Trusted,
+        ] {
+            let network = QioFrequency::new(
+                "shared",
+                Some(2),
+                "owner",
+                mode,
+                Arc::new(QioGlobalItemLookup::new()),
+            )
+            .unwrap();
+            let identity = network.base().identity().unwrap();
+            let store = network.store().clone();
+            assert!(resolve_store(&mut manager, &host, 1, &identity).is_none());
+            manager
+                .lookup_for_frequency::<QioFrequency>(&host, FrequencyType::Qio, mode, Some(2))
+                .unwrap()
+                .add_frequency(network);
+            assert!(Arc::ptr_eq(
+                &resolve_store(&mut manager, &host, 2, &identity).unwrap(),
+                &store
+            ));
+            let other = resolve_store(&mut manager, &host, 1, &identity);
+            if mode == SecurityMode::Private {
+                assert!(other.is_none());
+            } else {
+                assert!(Arc::ptr_eq(&other.unwrap(), &store));
+            }
+            if mode == SecurityMode::Trusted {
+                manager
+                    .edit_security_frequency(2, |sec| sec.remove_trusted(0))
+                    .unwrap()
+                    .unwrap();
+                assert!(resolve_store(&mut manager, &host, 1, &identity).is_none());
+            }
+            let impostor =
+                FrequencyIdentity::named("shared", identity.security_mode(), Some(1)).unwrap();
+            assert!(resolve_store(&mut manager, &host, 1, &impostor).is_none());
+        }
+    }
+
     struct DummyComponentHost;
     impl ComponentHost for DummyComponentHost {
         fn facing(&self) -> Direction {
@@ -842,34 +1094,7 @@ mod tests {
 
         let store = QioStore::new(Arc::new(QioGlobalItemLookup::new()));
         let stone_res = ItemResource::of(&ItemStack::of(stone));
-        let drive_res = drive_stack_with(
-            &stone_res,
-            DriveContents::EMPTY,
-            DriveMetadata {
-                count: 0,
-                types: 0,
-                capacity: DriveCapacity {
-                    count: 1_000,
-                    types: 16,
-                },
-            },
-        )
-        .unwrap();
-        let drive_slot = QioDriveSlot::new(0, 0, 0);
-        drive_slot
-            .slot()
-            .set_contents(LargeResourceStack::of(drive_res.clone(), 1).unwrap(), None)
-            .unwrap();
-        host.fake.level.block_entity([1, 64, 0]);
-        let drive_entity = host.block_entity(level, [1, 64, 0]).unwrap();
-        store
-            .add_drive(
-                &mut host,
-                QioDriveKey::new(drive_entity, 0),
-                drive_slot,
-                &drive_res,
-            )
-            .unwrap();
+        add_test_drive(&mut host, &store, &stone_res);
 
         let opening = make_dashboard_opening(&mut host, player, menu, Arc::clone(&store));
 
@@ -1168,6 +1393,19 @@ mod tests {
             host.fake.players.get(player.uuid()).unwrap().slots.get(&0),
             Some(&dash_stack)
         );
+
+        // A byte-identical dashboard in a different hotbar slot is not the opener.
+        let inventory = host.fake.players.get_mut(player.uuid()).unwrap();
+        inventory.slots.insert(1, dash_stack.clone());
+        inventory.selected_slot = 1;
+        assert_eq!(
+            guard.validate(&mut host),
+            Err(PortableDashboardRefusal::HeldStackReplaced)
+        );
+        let inventory = host.fake.players.get_mut(player.uuid()).unwrap();
+        inventory.selected_slot = 0;
+        inventory.slots.remove(&1);
+        assert_eq!(guard.validate(&mut host), Ok(()));
 
         // 4. Register viewer on a store, then replace the held dashboard with a diamond sword.
         //    Grid write, Back prep, and validate_or_close all detect HeldStackReplaced, retire the

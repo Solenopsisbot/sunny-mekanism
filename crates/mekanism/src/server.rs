@@ -830,7 +830,10 @@ struct QioFilterState {
     last_stats: Option<mekanism_network::to_client::qio::FrequencyStats>,
 }
 
+use mekanism_network::to_server::qio::PortableAccess;
+
 enum QioWindow {
+    Portable(Arc<crate::qio_actions::LinkedDashboard>),
     Viewer(Arc<ViewerOpening>),
     Selector(Mutex<mekanism_menus::sync::TrackedList>),
     Filters(
@@ -842,7 +845,7 @@ enum QioWindow {
 struct QioOpening {
     player: PlayerRef,
     menu: MenuRef,
-    entity: BlockEntityRef,
+    entity: Option<BlockEntityRef>,
     first: AtomicBool,
     window: QioWindow,
 }
@@ -931,27 +934,13 @@ fn open_menu_session(
         Ok(QioOpening {
             player,
             menu,
-            entity,
+            entity: Some(entity),
             first: AtomicBool::new(true),
             window,
         })
     };
     match install() {
-        Ok(opening) => {
-            let opening = Arc::new(opening);
-            let previous = QIO_OPENINGS
-                .lock()
-                .unwrap()
-                .insert(player_uuid, opening.clone());
-            if let Some(old) = previous {
-                old.leave();
-            }
-            if let QioWindow::Viewer(view) = &opening.window
-                && let Some(store) = &view.store
-            {
-                store.open_item_viewer(opening.player);
-            }
-        }
+        Ok(opening) => track_opening(opening),
         Err(error) => {
             log::warn!("QIO menu refused: {error}");
             menu.close_container(host);
@@ -976,11 +965,53 @@ fn selector_values(
     list
 }
 
+pub(crate) fn install_portable(
+    host: &mut dyn ServerHost,
+    player: PlayerRef,
+    menu: MenuRef,
+    view: Arc<crate::qio_actions::LinkedDashboard>,
+) -> bool {
+    if player.container_menu(host) != Some(menu)
+        || menu.still_valid(host) != Some(true)
+        || view.authorized_store(host, player).is_none()
+        || mekanism_network::to_server::qio::bind_portable(host, menu, view.clone()).is_err()
+    {
+        return false;
+    }
+    track_opening(QioOpening {
+        player,
+        menu,
+        entity: None,
+        first: AtomicBool::new(true),
+        window: QioWindow::Portable(view),
+    });
+    true
+}
+
+fn track_opening(opening: QioOpening) {
+    let opening = Arc::new(opening);
+    let previous = QIO_OPENINGS
+        .lock()
+        .unwrap()
+        .insert(opening.player.uuid(), opening.clone());
+    if let Some(old) = previous {
+        old.leave();
+    }
+    if let Some(store) = opening.store() {
+        store.open_item_viewer(opening.player);
+    }
+}
+
 impl QioOpening {
+    fn store(&self) -> Option<&Arc<mekanism_qio::frequency::QioStore>> {
+        match &self.window {
+            QioWindow::Viewer(view) => view.store.as_ref(),
+            QioWindow::Portable(view) => Some(&view.store),
+            _ => None,
+        }
+    }
     fn leave(&self) {
-        if let QioWindow::Viewer(view) = &self.window
-            && let Some(store) = &view.store
-        {
+        if let Some(store) = self.store() {
             store.close_item_viewer(self.player);
         }
     }
@@ -1008,17 +1039,27 @@ fn update_qio_openings(host: &mut dyn ServerHost) {
             continue;
         };
         let first = opening.first.load(Ordering::Relaxed);
-        let accessible = opening.entity.position(host).is_some_and(|[x, y, z]| {
-            mekanism_network::utils::accessible_block_entity(
-                host,
-                opening.player,
-                mod_api::BlockPos::new(x, y, z),
-            ) == Some(opening.entity)
-        });
+        let accessible = match (&opening.window, opening.entity) {
+            (QioWindow::Portable(view), None) => {
+                opening.menu.still_valid(host) == Some(true)
+                    && view.authorized_store(host, opening.player).is_some()
+            }
+            (_, Some(entity)) => entity.position(host).is_some_and(|[x, y, z]| {
+                mekanism_network::utils::accessible_block_entity(
+                    host,
+                    opening.player,
+                    mod_api::BlockPos::new(x, y, z),
+                ) == Some(entity)
+            }),
+            _ => false,
+        };
         if !accessible
             || matches!(&opening.window, QioWindow::Viewer(view) if !view.valid(host, opening.player))
         {
-            if matches!(&opening.window, QioWindow::Viewer(_)) {
+            if matches!(
+                &opening.window,
+                QioWindow::Viewer(_) | QioWindow::Portable(_)
+            ) {
                 match mekanism_network::to_client::qio::send_kill_item_viewer(
                     host,
                     opening.player,
@@ -1032,8 +1073,15 @@ fn update_qio_openings(host: &mut dyn ServerHost) {
             continue;
         }
         let sent = match &opening.window {
-            QioWindow::Viewer(view) => {
-                let Some(store) = &view.store else { continue };
+            QioWindow::Viewer(_) | QioWindow::Portable(_) => {
+                let Some(store) = opening.store() else {
+                    continue;
+                };
+                let identity = match &opening.window {
+                    QioWindow::Viewer(view) => view.identity.as_ref(),
+                    QioWindow::Portable(view) => Some(&view.identity),
+                    _ => unreachable!(),
+                };
                 let delta = deltas
                     .entry(Arc::as_ptr(store))
                     .or_insert_with(|| store.take_item_updates());
@@ -1044,7 +1092,7 @@ fn update_qio_openings(host: &mut dyn ServerHost) {
                 } else {
                     continue;
                 };
-                send_viewer_rows(host, &opening, token, view, store, rows)
+                send_viewer_rows(host, &opening, token, identity, store, rows)
             }
             QioWindow::Selector(list) => {
                 let mut list = list.lock().unwrap();
@@ -1060,6 +1108,9 @@ fn update_qio_openings(host: &mut dyn ServerHost) {
                 send_qio_properties(host, opening.player, token, &values.payloads)
             }
             QioWindow::Filters(filters, state) => {
+                let Some(entity) = opening.entity else {
+                    continue;
+                };
                 // TileEntityQIOFilterHandler.java:87–90 tracks one complete list per opening.
                 let next_filters = {
                     let guard = state.lock().unwrap_or_else(|poison| poison.into_inner());
@@ -1070,13 +1121,13 @@ fn update_qio_openings(host: &mut dyn ServerHost) {
                     Err(error) => {
                         log::error!(
                             "mekanism: QIO filter snapshot at {:?}: {error}",
-                            opening.entity.position(host)
+                            entity.position(host)
                         );
                         continue;
                     }
                 };
                 let mut stats = mekanism_network::to_client::qio::FrequencyStats::default();
-                if let Some(machine) = crate::content::machine_of(host, opening.entity)
+                if let Some(machine) = crate::content::machine_of(host, entity)
                     && let Some(tile) = crate::content::lock_machine(&machine).qio_tile_mut()
                     && let Some(store) = tile.store()
                 {
@@ -1127,6 +1178,12 @@ fn update_qio_openings(host: &mut dyn ServerHost) {
                 sent
             }
         };
+        if !sent && matches!(&opening.window, QioWindow::Portable(_)) {
+            // Do not leave a stale held view usable after a failed update.
+            opening.menu.close_container(host);
+            qio_closed(opening.player.uuid(), opening.menu);
+            continue;
+        }
         // A missed delta requires a complete snapshot on the next tick.
         opening.first.store(!sent, Ordering::Relaxed);
     }
@@ -1141,24 +1198,34 @@ fn send_qio_properties(
     mekanism_network::to_client::tile::send_container_values(host, player, token, values) == 1
 }
 
-fn send_viewer_rows(
-    host: &mut dyn ServerHost,
-    session: &QioOpening,
-    opening: mod_api::MenuOpening,
-    view: &ViewerOpening,
+pub(crate) fn viewer_items(
     store: &mekanism_qio::frequency::QioStore,
     rows: Vec<(u128, i64)>,
-) -> bool {
-    use mekanism_network::to_client::qio::{ViewerPacket, send};
+) -> Option<Vec<(u128, mod_api::ItemStack, i64)>> {
     let mut items = Vec::with_capacity(rows.len());
     for (uuid, count) in rows {
         let Some(resource) = store.lookup().type_by_uuid(uuid) else {
             log::warn!("Missing QIO item {uuid}");
-            return false;
+            return None;
         };
         items.push((uuid, resource.as_stack().clone(), count));
     }
-    let frequency_name = match &view.identity {
+    Some(items)
+}
+
+fn send_viewer_rows(
+    host: &mut dyn ServerHost,
+    session: &QioOpening,
+    opening: mod_api::MenuOpening,
+    identity: Option<&mekanism_security::FrequencyIdentity>,
+    store: &mekanism_qio::frequency::QioStore,
+    rows: Vec<(u128, i64)>,
+) -> bool {
+    use mekanism_network::to_client::qio::{ViewerPacket, send};
+    let Some(items) = viewer_items(store, rows) else {
+        return false;
+    };
+    let frequency_name = match identity {
         Some(mekanism_security::FrequencyIdentity::Named { name, .. }) => Some(name.clone()),
         _ => None,
     };
@@ -1201,7 +1268,7 @@ mod tests {
         let opening = QioOpening {
             player,
             menu,
-            entity,
+            entity: Some(entity),
             first: AtomicBool::new(true),
             window: QioWindow::Selector(Mutex::new(mekanism_menus::sync::TrackedList::new())),
         };

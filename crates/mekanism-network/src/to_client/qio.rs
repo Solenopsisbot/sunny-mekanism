@@ -39,6 +39,34 @@ pub struct ViewerPacket {
     pub type_capacity: i32,
 }
 
+/// The portable opening has no MenuOpening token yet. Keep the complete
+/// stacks, including components, just like subsequent ViewerPacket updates.
+#[derive(Clone, Debug, mod_api::Wire)]
+pub struct PortableSnapshot {
+    pub name: String,
+    pub items: Vec<(u128, ItemStack, i64)>,
+    pub count_capacity: i64,
+    pub type_capacity: i32,
+}
+
+fn viewer_rows(
+    host: &dyn ClientHost,
+    items: Vec<(u128, ItemStack, i64)>,
+) -> Result<Vec<ViewerRow>, String> {
+    let mut changes = Vec::with_capacity(items.len());
+    for (uuid, stack, count) in items {
+        let id = stack.item().id(host).ok_or("Missing QIO item")?;
+        let name = mod_api::Identifier::parse(id).map_err(|e| format!("{e:?}"))?;
+        changes.push(ViewerRow {
+            uuid,
+            name,
+            stack,
+            count,
+        });
+    }
+    Ok(changes)
+}
+
 payload_token!(
     UPDATE_ITEM_VIEWER_CHANNEL,
     update_item_viewer_channel,
@@ -53,17 +81,7 @@ pub fn register(view: &mut PayloadRegistrar<'_>) {
         |value, context| {
             let host = context.client_host().map_err(|e| format!("{e:?}"))?;
             if current_viewer(host, value.opening).is_some() {
-                let mut changes = Vec::with_capacity(value.items.len());
-                for (uuid, stack, count) in value.items {
-                    let id = stack.item().id(host).ok_or("Missing QIO item")?;
-                    let name = mod_api::Identifier::parse(id).map_err(|e| format!("{e:?}"))?;
-                    changes.push(ViewerRow {
-                        uuid,
-                        name,
-                        stack,
-                        count,
-                    });
-                }
+                let changes = viewer_rows(host, value.items)?;
                 client_view(value.opening).lock().unwrap().apply(
                     value.replace,
                     value.frequency_name,
@@ -141,27 +159,22 @@ impl ClientView {
     pub fn initialize_bulk(
         &mut self,
         host: &dyn ClientHost,
-        data: crate::qio::BulkQioData,
+        data: Option<PortableSnapshot>,
     ) -> Result<(), String> {
         if self.initialized {
             return Ok(());
         }
-        let rows = data
-            .inventory
-            .into_iter()
-            .map(|(entry, count)| {
-                let key = host
-                    .item_key(&entry.item)
-                    .ok_or_else(|| format!("Unknown QIO item {}", entry.item))?;
-                Ok(ViewerRow {
-                    uuid: entry.uuid,
-                    name: entry.item,
-                    stack: ItemStack::new(key, 1).ok_or("Invalid QIO stack")?,
-                    count,
-                })
-            })
-            .collect::<Result<Vec<_>, String>>()?;
-        self.update(rows, data.count_capacity, data.type_capacity);
+        if let Some(data) = data {
+            self.apply(
+                true,
+                Some(data.name),
+                viewer_rows(host, data.items)?,
+                data.count_capacity,
+                data.type_capacity,
+            );
+        } else {
+            self.clear();
+        }
         Ok(())
     }
     /// Applies one server message (`QIOItemViewerContainer.handleUpdate`): a `replace` clears the

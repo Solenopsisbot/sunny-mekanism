@@ -4,7 +4,7 @@
 //! lifecycle, and portable QIO interoperability (`mekanism-src@ae01d09a2753`).
 //!
 //! * Standalone `devrun` observer surface (`PA_CASE` selects `multiplayer-windows`,
-//!   `multiplayer-lifecycle`, or `multiplayer-portable-qio`): links cleanly with only `mod_api`
+//!   `multiplayer-lifecycle`, or `multiplayer-portable-qio`): links the QIO and security crates
 //!   beside production `mekanism`, observes menu openings, lifecycle events, and client sync, and
 //!   includes a non-panicking `refused()` guard on pinned `port-integration@8d3bb1e17ab` where
 //!   `Holder::Menu` reads return `MissingHolder`.
@@ -137,9 +137,105 @@ struct OpenSession {
     pos: [i32; 3],
 }
 
+const NETWORK: &str = "PAStorage";
+const DRIVE_ID: u128 = ((DRIVE_UUID_MSB as u128) << 64) | DRIVE_UUID_LSB as u128;
+
+fn linked_slot() -> usize {
+    if reopen() { 8 } else { 7 }
+}
+
+fn linked_signal() -> PathBuf {
+    let marker = PathBuf::from(std::env::var_os("PA_RESULT").unwrap());
+    marker.with_file_name(if reopen() {
+        "linked-reopen"
+    } else {
+        "linked-first"
+    })
+}
+
+struct Linked {
+    store: std::sync::Arc<mekanism_qio::frequency::QioStore>,
+    dashboard: ItemResource,
+    invalidated: bool,
+    closed: bool,
+}
+
+fn seed_linked(host: &mut dyn ServerHost, level: LevelRef, pos: [i32; 3], uuid: u128) -> Linked {
+    use mekanism_api::security::SecurityMode;
+    use mekanism_components::{data::FrequencyAware, registry::descriptors};
+    use mekanism_qio::{
+        drive::QioDriveKey, driver::QioVariant, frequency::QioFrequency,
+        global_lookup::QioGlobalItemLookup,
+    };
+    use mekanism_security::{Frequency, FrequencyType, frequency::manager::with_manager};
+
+    let entity = host
+        .block_entity(level, [pos[0] + 1, pos[1], pos[2]])
+        .unwrap();
+    let machine = machine_of(host, entity).expect("resident drive array");
+    let slot = {
+        let mut guard = lock_machine(&machine);
+        let QioVariant::DriveArray(array) = guard.qio_tile_mut().unwrap().variant() else {
+            panic!("expected drive array")
+        };
+        array.drive_slots()[0].clone()
+    };
+    let drive = slot.resource().expect("seeded array slot");
+    assert_eq!(drive, ItemResource::of(&patched_portable_drive(host)));
+    // Resolve the UUID already on disk without replacing the world's global lookup.
+    let diamond = ItemResource::of(&stack(host, "minecraft:diamond", 1));
+    let lookup = QioGlobalItemLookup::from_saved([(DRIVE_ID, diamond.clone())], []);
+    let network = QioFrequency::new(
+        NETWORK,
+        Some(uuid),
+        "GuestB",
+        SecurityMode::Private,
+        std::sync::Arc::new(lookup),
+    )
+    .unwrap();
+    let identity = network.base().identity().unwrap();
+    let store = network.store().clone();
+    store
+        .add_drive(host, QioDriveKey::new(entity, 0), slot, &drive)
+        .unwrap();
+    assert_eq!(store.stored(&diamond), DRIVE_STORED_COUNT);
+    with_manager(|manager| {
+        manager
+            .lookup_for_identity::<QioFrequency>(host, FrequencyType::Qio, &identity, Some(uuid))
+            .expect("production QIO controller")
+            .add_frequency(network);
+    })
+    .expect("production frequency manager");
+
+    let mut held = stack(host, CaseKind::PortableQio.guest_menu(), 1);
+    held.set(&descriptors::OWNER, uuid).unwrap();
+    held.set(
+        &descriptors::QIO_FREQUENCY,
+        FrequencyAware::from_identity(identity),
+    )
+    .unwrap();
+    let dashboard = ItemResource::of(&held);
+    let place = ItemPlace::PlayerSlot {
+        player: uuid,
+        slot: linked_slot() as i32,
+    };
+    assert_eq!(place.amount(host), 0);
+    host.player(uuid)
+        .unwrap()
+        .set_inventory_slot(host, linked_slot() as u32, Some(held))
+        .unwrap();
+    Linked {
+        store,
+        dashboard,
+        invalidated: false,
+        closed: false,
+    }
+}
+
 #[derive(Default)]
 struct GuestSession {
     opening: Option<(u128, MenuRef)>,
+    linked: Option<Linked>,
     portable_slot: Option<(usize, ItemResource)>,
     changed_dimension: bool,
     completed: bool,
@@ -354,6 +450,11 @@ impl Hooks for MultiplayerObserver {
             let mut guest = self.guest.lock().expect("guest lock");
             if guest.opening == Some((event.player.uuid(), closed)) {
                 if CaseKind::from_env() == CaseKind::PortableQio {
+                    if let Some(linked) = guest.linked.as_mut() {
+                        assert!(linked.invalidated, "linked viewer closed prematurely");
+                        linked.closed = true;
+                        return;
+                    }
                     let Some((slot, opening)) = guest.portable_slot.as_ref() else {
                         return;
                     };
@@ -481,13 +582,86 @@ impl Hooks for MultiplayerObserver {
             host.block_entity(level, pos).is_some(),
             "multiplayer block entity vanished at {pos:?}"
         );
+        if CaseKind::from_env() == CaseKind::PortableQio {
+            let mut guest = self.guest.lock().unwrap();
+            let (uuid, opening) = guest.opening.unwrap();
+            let Some(linked) = guest.linked.as_mut() else {
+                guest.linked = Some(seed_linked(host, level, pos, uuid));
+                return;
+            };
+            let player = host.player(uuid).unwrap();
+            if !linked.invalidated {
+                if !linked_signal().is_file() {
+                    return;
+                }
+                assert_eq!(player.container_menu(host), Some(opening));
+                assert_eq!(player.selected_slot(host), Some(linked_slot()));
+                assert!(linked.store.viewers().contains(&player));
+                linked.invalidated = true;
+                drop(guest);
+                if reopen() {
+                    use mekanism_qio::frequency::QioFrequency;
+                    use mekanism_security::{
+                        FrequencyKey, FrequencyType, frequency::manager::with_manager,
+                    };
+                    with_manager(|manager| {
+                        let lookup = manager
+                            .lookup_for_frequency::<QioFrequency>(
+                                host,
+                                FrequencyType::Qio,
+                                mekanism_api::security::SecurityMode::Private,
+                                Some(uuid),
+                            )
+                            .unwrap();
+                        assert!(lookup.remove(&FrequencyKey::Name(NETWORK.into()), uuid, host));
+                    })
+                    .unwrap();
+                } else {
+                    let replacement = stack(host, "minecraft:stone", 7);
+                    player
+                        .set_inventory_slot(host, linked_slot() as u32, Some(replacement))
+                        .unwrap();
+                }
+                return;
+            }
+            if !linked.closed {
+                return;
+            }
+            assert!(!linked.store.viewers().contains(&player));
+            assert_ne!(player.container_menu(host), Some(opening));
+            let hand = ItemPlace::PlayerHand {
+                player: uuid,
+                hand: mod_api::Hand::Main,
+            };
+            assert_eq!(player.selected_slot(host), Some(linked_slot()));
+            if reopen() {
+                assert!(linked.store.removed());
+                assert_eq!(hand.resource(host).as_ref(), Some(&linked.dashboard));
+                assert_eq!(hand.amount(host), 1);
+            } else {
+                assert_eq!(
+                    hand.resource(host),
+                    Some(ItemResource::of(&stack(host, "minecraft:stone", 1)))
+                );
+                assert_eq!(hand.amount(host), 7);
+                assert_eq!(linked.store.total_count(), DRIVE_STORED_COUNT);
+            }
+            let (slot, original) = guest.portable_slot.as_ref().unwrap();
+            let place = ItemPlace::PlayerSlot {
+                player: uuid,
+                slot: *slot as i32,
+            };
+            assert_eq!(place.resource(host).as_ref(), Some(original));
+            assert_eq!(place.amount(host), 1);
+        }
         self.verify_live_state(host, CaseKind::from_env(), menu, level, pos);
         self.done.store(true, Ordering::Relaxed);
         self.mark(if reopen() { "reopen" } else { "first open" });
     }
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _event: &mut ClientTickPostEvent) {
-        if self.client_synced.load(Ordering::Relaxed) {
+        let synced = self.client_synced.load(Ordering::Relaxed);
+        if synced && CaseKind::from_env() != CaseKind::PortableQio {
             return;
         }
         let Some(player) = host.local_player() else {
@@ -500,6 +674,32 @@ impl Hooks for MultiplayerObserver {
         let Some(id) = menu.kind(host).flatten() else {
             return;
         };
+        if synced {
+            if id != kind.guest_menu()
+                || player.selected_slot(host) != Some(linked_slot())
+                || linked_signal().is_file()
+            {
+                return;
+            }
+            let Some(token) = menu.opening(host) else {
+                return;
+            };
+            let view = mekanism_network::to_client::qio::client_view(token);
+            let view = view.lock().unwrap();
+            if view.frequency_name.is_none() {
+                return;
+            }
+            assert_eq!(view.frequency_name.as_deref(), Some(NETWORK));
+            assert_eq!(view.count_capacity, BASE_DRIVE_COUNT_CAP);
+            assert_eq!(view.type_capacity, BASE_DRIVE_TYPES_CAP);
+            assert_eq!(view.rows.len(), 1);
+            let row = &view.rows[0];
+            assert_eq!(row.uuid, DRIVE_ID);
+            assert_eq!(row.stack, stack(host, "minecraft:diamond", 1));
+            assert_eq!(row.count, DRIVE_STORED_COUNT);
+            std::fs::write(linked_signal(), NETWORK).unwrap();
+            return;
+        }
         if id == kind.guest_menu() {
             if kind == CaseKind::PortableQio {
                 // Menu order is the three crafting grids, then the main inventory and hotbar.
